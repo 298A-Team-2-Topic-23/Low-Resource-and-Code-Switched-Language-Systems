@@ -193,3 +193,64 @@ def test_arms_are_distinct_and_single_variable():
     assert '"reference":  {"flags": {},' in src, "the control must change nothing"
     for arm in ("epochs_016", "epochs_1", "attn_only", "rank8", "loss_full", "load_best"):
         assert f'"{arm}"' in src, f"{arm} is missing from the notebook"
+
+
+# ------------------------------- the ablation notebook's one destructive path
+# reclaim() deletes adapter directories to keep the Drive footprint near 2 GB
+# instead of 3.4. It is the only code in either notebook that removes anything,
+# so its refusals are tested rather than assumed: deleting a 160 MB adapter whose
+# generations turned out to be truncated would cost a GPU-hour to undo.
+
+def _reclaim_helpers(tmp_path, sources=("a", "b", "c")):
+    cells = [c for c in json.loads(ABLATION.read_text(encoding="utf-8"))["cells"]
+             if c["cell_type"] == "code"]
+    helpers = next(s for s in ("".join(c["source"]) for c in cells)
+                   if "def reclaim(" in s)
+    import pathlib as _pathlib
+    import shutil
+    ns = {"pathlib": _pathlib, "shutil": shutil, "print": lambda *a, **k: None,
+          "PERSIST": tmp_path / "drive", "RECLAIM_ADAPTERS": True,
+          "SOURCES": list(sources)}
+    exec(compile(helpers, "<helpers>", "exec"), ns)
+    return ns
+
+
+def _plant(ns, arm, seed, n_lines):
+    for d in (ns["persist_dir"](arm, seed), ns["adapter_dir"](arm, seed)):
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "adapter_model.bin").write_bytes(b"x" * 64)
+    h = ns["hyp_path"](arm, seed)
+    h.parent.mkdir(parents=True, exist_ok=True)
+    if n_lines is not None:
+        h.write_text("\n".join(["line"] * n_lines) + "\n", encoding="utf-8")
+
+
+def test_reclaim_deletes_only_once_generations_are_complete(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    ns = _reclaim_helpers(tmp_path)
+    _plant(ns, "good", 42, 3)
+    ns["reclaim"]("good", 42)
+    assert not ns["persist_dir"]("good", 42).exists(), "a complete arm's adapter should go"
+    assert ns["hyp_path"]("good", 42).exists(), "the generations are the evidence; keep them"
+
+
+@pytest.mark.parametrize("n_lines,reason", [(2, "truncated"), (None, "absent")])
+def test_reclaim_refuses_when_generations_are_not_complete(tmp_path, monkeypatch,
+                                                           n_lines, reason):
+    monkeypatch.chdir(tmp_path)
+    ns = _reclaim_helpers(tmp_path)
+    _plant(ns, "bad", 42, n_lines)
+    ns["reclaim"]("bad", 42)
+    assert ns["persist_dir"]("bad", 42).exists(), (
+        f"reclaim deleted an adapter whose generations were {reason}; that arm would "
+        "have to be retrained to recover")
+
+
+def test_reclaim_is_a_no_op_when_switched_off_or_not_persisting(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    for key, value in (("RECLAIM_ADAPTERS", False), ("PERSIST", None)):
+        ns = _reclaim_helpers(tmp_path)
+        ns[key] = value
+        _plant(ns, "keep", 42, 3)
+        ns["reclaim"]("keep", 42)
+        assert ns["adapter_dir"]("keep", 42).exists(), f"{key}={value} must delete nothing"

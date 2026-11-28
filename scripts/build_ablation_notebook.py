@@ -200,6 +200,54 @@ if PROFILE != "a100":
           "enough that they should not be pooled with the committed A100 results.")
 ''')
 
+# =========================================================== 1b. persistence
+md("""
+---
+# 1b. Where the work survives to
+
+Stage 1 is about three hours. A hosted Colab runtime does not reliably last three hours,
+and `/content` is erased when it goes. Without somewhere durable to write, a disconnect at
+hour two costs the whole stage.
+
+So **mount Drive**. Training then writes its checkpoints *straight to Drive* rather than
+copying finished adapters afterwards -- copying afterwards only protects a run that
+already finished, which is the case that needed no protection. With `--save-steps` set, a
+killed arm resumes from its last checkpoint instead of restarting from zero.
+
+Two things are worth knowing before you say yes:
+
+- **Adapters are large and disposable.** Each is about 160 MB, and 21 arm-seeds is roughly
+  3.4 GB. An adapter matters only until its generations exist; after that the 20 KB
+  hypothesis file is the evidence. `RECLAIM_ADAPTERS = True` deletes each adapter once its
+  generations are safely written, which keeps the footprint near 2 GB.
+- **Declining is supported.** Set `USE_DRIVE = False` and everything runs in `/content`.
+  That is the right choice on a local GPU or a long-lived VM, and the wrong one on a
+  hosted Colab runtime.
+""")
+
+code('''
+USE_DRIVE = True          # False keeps everything in /content
+RECLAIM_ADAPTERS = True   # delete each adapter once its generations are written
+SAVE_STEPS = 50           # checkpoint cadence, so a killed arm resumes
+
+PERSIST = None
+if USE_DRIVE:
+    try:
+        from google.colab import drive
+        drive.mount("/content/drive")
+        PERSIST = pathlib.Path("/content/drive/MyDrive/lrcs-ablation")
+        PERSIST.mkdir(parents=True, exist_ok=True)
+        print("persisting to", PERSIST)
+    except Exception as exc:
+        # Not fatal, but the consequence has to be stated rather than discovered at
+        # hour two of three.
+        print("Drive not mounted:", exc)
+        print("\\nContinuing in /content. Nothing survives a runtime restart, so if this "
+              "is a hosted Colab runtime, fix the mount before starting stage 1.")
+else:
+    print("USE_DRIVE is False: everything stays in /content and dies with the runtime.")
+''')
+
 # =============================================================== 2. repo
 md("""
 ---
@@ -503,18 +551,36 @@ def adapter_dir(arm, seed):
 def hyp_path(arm, seed):
     return pathlib.Path(f"out/abl.{arm}.s{seed}.txt")
 
+import shutil
+
+def persist_dir(arm, seed):
+    """Where training actually writes. On Drive when mounted, so a killed runtime
+    leaves its checkpoints behind rather than taking them with it."""
+    local = adapter_dir(arm, seed)
+    return (PERSIST / local.name) if PERSIST else local
+
 def train_arm(arm, seed):
-    """Train one arm at one seed. Returns the adapter directory."""
-    out = adapter_dir(arm, seed)
-    if (out / "adapter_config.json").exists():
-        print(f"{arm} s{seed}: adapter already present, skipping")
-        return out
+    """Train one arm at one seed. Returns the local adapter directory."""
+    local, target = adapter_dir(arm, seed), persist_dir(arm, seed)
+
+    if (target / "adapter_config.json").exists():
+        if target != local:
+            shutil.copytree(target, local, dirs_exist_ok=True)
+        print(f"{arm} s{seed}: finished adapter already in {target}, skipping")
+        return local
+
+    ckpts = sorted(target.glob("checkpoint-*"),
+                   key=lambda q: int(q.name.split("-")[1])) if target.exists() else []
+    if ckpts:
+        print(f"{arm} s{seed}: unfinished run found, resuming from {ckpts[-1].name}")
+
     cmd = [sys.executable, "models/train_qlora.py",
            "--train", TRAIN_TSV, "--src-col", 2, "--tgt-col", 4,
            "--dev", DEV_TSV, "--dev-limit", DEV_LIMIT,
            "--eval-steps", ARMS[arm]["eval_steps"],
-           "--out", out, "--model", MODEL, "--seed", seed,
+           "--out", target, "--model", MODEL, "--seed", seed,
            "--batch-size", BSZ, "--grad-accum", ACCUM,
+           "--save-steps", SAVE_STEPS, "--resume",
            "--arm", arm]
     for flag, value in ARMS[arm]["flags"].items():
         cmd.append(flag)
@@ -522,13 +588,35 @@ def train_arm(arm, seed):
             cmd.append(value)
     t0 = time.time()
     rc = sh(cmd)
-    assert rc == 0 and (out / "adapter_config.json").exists(), (
+    assert rc == 0 and (target / "adapter_config.json").exists(), (
         f"{arm} s{seed} failed. runs/*m2-ablation-{arm}* holds the record, including the "
         "exception. Do not continue: the next step would score an adapter that was "
         "never written, and an empty hypothesis file scores as a number rather than "
-        "as an error.")
-    print(f"{arm} s{seed} trained in {(time.time() - t0) / 60:.1f} min -> {out}")
-    return out
+        "as an error.\\n"
+        f"Checkpoints, if any, are in {target}; rerunning this arm resumes from the "
+        "newest one.")
+    if target != local:
+        shutil.copytree(target, local, dirs_exist_ok=True)
+    print(f"{arm} s{seed} trained in {(time.time() - t0) / 60:.1f} min -> {target}")
+    return local
+
+def reclaim(arm, seed):
+    """Delete an adapter once its generations exist.
+
+    An adapter is 160 MB and is needed only until it has produced its 20 KB of
+    generations. Keeping all 21 would be 3.4 GB of Drive for files nothing reads
+    again. The guard is deliberate: this refuses to delete anything until the
+    hypothesis file is present and the right length."""
+    if not RECLAIM_ADAPTERS or not PERSIST:
+        return
+    h = hyp_path(arm, seed)
+    if not (h.exists() and len(h.read_text(encoding="utf-8").splitlines()) == len(SOURCES)):
+        print(f"{arm} s{seed}: generations incomplete, keeping the adapter")
+        return
+    for d in (persist_dir(arm, seed), adapter_dir(arm, seed)):
+        if d.exists():
+            shutil.rmtree(d, ignore_errors=True)
+    print(f"{arm} s{seed}: adapter reclaimed, generations kept")
 
 def generate_arm(arm, seed):
     """Greedy generation for one arm, identical decoding for every arm."""
@@ -607,6 +695,7 @@ for arm in ORDER:
     print(f"\\n{'=' * 70}\\n{arm}  (seed {STAGE1_SEED})\\n{'=' * 70}")
     train_arm(arm, STAGE1_SEED)
     generate_arm(arm, STAGE1_SEED)
+    reclaim(arm, STAGE1_SEED)      # only after the generations are verified complete
     stage1[arm] = "trained"
     print(f"banked: {sorted(stage1)}")
 ''')
@@ -742,6 +831,7 @@ for arm in STAGE2:
         print(f"\\n{'=' * 70}\\n{arm}  (seed {seed})\\n{'=' * 70}")
         train_arm(arm, seed)
         generate_arm(arm, seed)
+        reclaim(arm, seed)
 ''')
 
 code('''
@@ -1036,6 +1126,27 @@ f"""
 - One corpus, one base model, 197 test sources.
 - `rank8` holds alpha/r fixed at 2, so it measures capacity at constant update scaling.
 """, encoding="utf-8")
+
+# The generations, the run records and the two report files are the deliverable: small,
+# irreplaceable, and /content is not durable. The adapters are gone by now; these are
+# what the report and the table are built from.
+if PERSIST:
+    copied = 0
+    for folder, pattern in (("out", "abl.*.txt"),
+                            ("out", "ablation_preregistration.json"),
+                            ("reports", "ablation_m2.*"),
+                            ("reports/figures", "fig_ablation_*.png"),
+                            ("results", "ablation.jsonl"),
+                            ("runs", "*m2-ablation*.json")):
+        dest = PERSIST / "deliverable" / folder
+        dest.mkdir(parents=True, exist_ok=True)
+        for f in pathlib.Path(folder).glob(pattern):
+            shutil.copy2(f, dest / f.name)
+            copied += 1
+    print(f"copied {copied} files to {PERSIST / 'deliverable'}")
+else:
+    print("NOT persisted: these files live in /content and die with the runtime. "
+          "Download them now.")
 
 print("wrote reports/ablation_m2.json and reports/ablation_m2.md")
 print(f"\\nP1 {P1} | P2 {P2}")
