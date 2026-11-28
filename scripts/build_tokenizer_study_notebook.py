@@ -167,16 +167,37 @@ print("all required sources present")
 ''')
 
 code('''
-%pip install -q "transformers==4.57.6" "tokenizers>=0.22" "sentencepiece==0.2.0" \\
+# sentencepiece is >=0.2.1, not ==0.2.0, and the reason is worth recording: 0.2.0's
+# newest wheel is cp312. Colab has since moved to Python 3.13, so pip found no wheel,
+# fell back to building from source, and died for want of a C++ toolchain. 0.2.1
+# onwards ships cp39 through cp315. Every other pin here is pure-python or ships
+# broad wheels, so this was the only one exposed.
+%pip install -q "transformers==4.57.6" "tokenizers>=0.22" "sentencepiece>=0.2.1" \\
                "sacrebleu==2.6.0" "bitsandbytes>=0.47" "accelerate==1.10.1" \\
                protobuf matplotlib
 
-import transformers
+import sys, transformers
+print("python      ", ".".join(str(v) for v in sys.version_info[:3]))
 print("transformers", transformers.__version__)
 assert transformers.__version__.startswith("4."), (
     f"transformers {transformers.__version__} is loaded but 4.x is required.\\n"
     "Runtime -> Restart session, then run from the top. A pip install cannot replace a "
     "module this session has already imported.")
+
+# Three of the seven tokenizers are SentencePiece-based. Without it they do not fail
+# loudly -- they fail at load time and get recorded as skips, and the panel quietly
+# becomes four rows including neither the reproduced baseline nor the Indic model.
+# Better to say so here, where it can still be fixed.
+try:
+    import sentencepiece
+    print("sentencepiece", sentencepiece.__version__)
+except ImportError:
+    print("\\nsentencepiece did NOT install. mBART-cc25, mT5-base and IndicBART all need "
+          "it,\\nso the tokenizer panel will come out as 4 rows of 7, missing the "
+          "reproduced\\nbaseline and the Indic-specialised model. Part A's spread figures "
+          "would be\\ncomputed over a different panel than the one the writeup describes."
+          "\\n\\nIf pip tried to BUILD it rather than download a wheel, that is this bug "
+          "again:\\ncheck the Python version printed above against the wheels on PyPI.")
 ''')
 
 # ------------------------------------------------------------- 3. the data

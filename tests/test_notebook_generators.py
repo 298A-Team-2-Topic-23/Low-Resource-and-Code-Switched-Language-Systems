@@ -254,3 +254,45 @@ def test_reclaim_is_a_no_op_when_switched_off_or_not_persisting(tmp_path, monkey
         _plant(ns, "keep", 42, 3)
         ns["reclaim"]("keep", 42)
         assert ns["adapter_dir"]("keep", 42).exists(), f"{key}={value} must delete nothing"
+
+
+# ---------------------------------------------- pins that must not outlive their wheels
+# sentencepiece==0.2.0 was pinned in requirements.txt and in the tokenizer notebook.
+# Its newest wheel is cp312, so when Colab moved to Python 3.13 pip stopped finding a
+# wheel, fell back to building from source, and failed for want of a C++ toolchain --
+# taking mBART, mT5 and IndicBART out of a seven-tokenizer panel with it. These tests
+# are offline and check the floor, not the network: a pin below 0.2.1 cannot install
+# on any Python this project is likely to meet from here.
+SENTENCEPIECE_FLOOR = (0, 2, 1)
+
+
+def _version_tuple(text):
+    return tuple(int(x) for x in text.split("."))
+
+
+def test_requirements_sentencepiece_pin_has_wheels_for_supported_pythons():
+    """0.2.2 is the newest line shipping cp39, which one team machine still needs,
+    and it also ships cp313/cp314 for Colab. Below 0.2.1 there is no cp313 at all."""
+    line = next(l for l in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
+                if l.startswith("sentencepiece"))
+    pinned = _version_tuple(line.split("==")[1].strip())
+    assert pinned >= SENTENCEPIECE_FLOOR, (
+        f"requirements.txt pins sentencepiece {'.'.join(map(str, pinned))}, whose newest "
+        "wheel predates cp313. Anyone installing on Python 3.13 gets a source build.")
+    assert pinned < (0, 2, 3), (
+        "0.2.3 drops cp39, which the Python 3.9 team machine needs; see the matplotlib "
+        "pin for the same tradeoff")
+
+
+def test_notebooks_do_not_pin_sentencepiece_below_the_wheel_floor():
+    import re
+    for nb_path in ROOT.glob("notebooks/*.ipynb"):
+        text = "".join("".join(c["source"]) for c in
+                       json.loads(nb_path.read_text(encoding="utf-8"))["cells"])
+        for m in re.finditer(r'sentencepiece\s*([=><]=)\s*([\d.]+)', text):
+            op, ver = m.group(1), _version_tuple(m.group(2))
+            if op == "==" or op == ">=":
+                assert ver >= SENTENCEPIECE_FLOOR, (
+                    f"{nb_path.name} requires sentencepiece{op}{m.group(2)}, which has no "
+                    "cp313 wheel. On current Colab that is a source build and a failed "
+                    "install, and the SentencePiece tokenizers drop out of the panel.")

@@ -15,7 +15,13 @@ accelerate==1.10.1
 peft==0.17.1
 bitsandbytes==0.47.0
 sacrebleu==2.6.0
-sentencepiece==0.2.0
+# [298-74] 0.2.0's newest wheel is cp312, so on Python 3.13 pip falls back to a
+# source build and fails for want of a C++ toolchain -- which is what Colab now
+# does. 0.2.3 drops cp39, which the one Python 3.9 team machine still needs, so
+# 0.2.2 is the last line that covers cp39 through cp314. Same reasoning as the
+# matplotlib pin below. The venv that produced the committed fertility numbers
+# was running 0.2.3, so this pin was not being honoured in the first place.
+sentencepiece==0.2.2
 numpy==1.26.4
 # [298-38] data pipeline stage-4 figures. 3.9.4 is the last line that still
 # supports Python 3.9 (one team machine) and works with numpy 1.26.
