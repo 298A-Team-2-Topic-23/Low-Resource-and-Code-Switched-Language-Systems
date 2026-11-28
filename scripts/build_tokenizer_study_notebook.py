@@ -388,13 +388,21 @@ TOKENIZER_PANEL = {
 
 # Scale-matched subset for Part B. Parameter counts are stated so the constraint
 # is visible rather than implied.
+# Each entry is (label, billions of parameters, the Part A repo whose tokenizer
+# this model uses). The third field is normally the model itself; it differs only
+# where a model shares its tokenizer with a cheaper checkpoint measured in Part A.
 GENERATION_PANEL = {
-    "Qwen/Qwen2.5-7B-Instruct":         ("Qwen2.5-7B",   7.6),
-    "meta-llama/Llama-3.1-8B-Instruct": ("Llama-3.1-8B", 8.0),
-    "google/gemma-2-9b-it":             ("Gemma-2-9B",   9.2),
+    "Qwen/Qwen2.5-7B-Instruct":         ("Qwen2.5-7B",   7.6, "Qwen/Qwen2.5-7B-Instruct"),
+    "meta-llama/Llama-3.1-8B-Instruct": ("Llama-3.1-8B", 8.0, "meta-llama/Llama-3.1-8B-Instruct"),
+    "google/gemma-2-9b-it":             ("Gemma-2-9B",   9.2, "google/gemma-2-9b-it"),
+    # The fourth point H2's rule requires. Part A measures bloomz-560m because it
+    # is a small download, but the two checkpoints share one BLOOM tokenizer, so
+    # the burden measured there is this model's burden. The gate cell below proves
+    # that at run time instead of asking the reader to take it on trust.
+    "bigscience/bloomz-7b1":            ("BLOOMZ-7b1",   7.1, "bigscience/bloomz-560m"),
 }
 print("tokenizer panel :", len(TOKENIZER_PANEL), "entries")
-print("generation panel:", len(GENERATION_PANEL), "entries, 7.6-9.2B (scale-matched)")
+print("generation panel:", len(GENERATION_PANEL), "entries, 7.1-9.2B (scale-matched)")
 ''')
 
 code('''
@@ -588,13 +596,39 @@ else:
 RUN["precision"] = {"dtype": str(DTYPE), "quantisation": "nf4-double",
                     "batch": BATCH, "nll_limit": NLL_LIMIT, "a100_path": bool(A100)}
 
-GEN_PANEL = [r for r in GENERATION_PANEL if r in AVAILABLE]
-blocked = [r for r in GENERATION_PANEL if r not in AVAILABLE]
+# A backbone is runnable when the tokenizer it is scored against loaded in Part A.
+GEN_PANEL = [r for r in GENERATION_PANEL if GENERATION_PANEL[r][2] in AVAILABLE]
+blocked  = [r for r in GENERATION_PANEL if GENERATION_PANEL[r][2] not in AVAILABLE]
+
+# generation label -> the Part A label carrying its fertility and burden
+TOK_SOURCE = {v[0]: TOKENIZER_PANEL[v[2]] for v in GENERATION_PANEL.values()}
+
 print("\\ngeneration panel:")
 for r in GEN_PANEL:
-    print(f"  ok      {GENERATION_PANEL[r][0]:<14} {GENERATION_PANEL[r][1]:.1f}B")
+    lab, b, tsrc = GENERATION_PANEL[r]
+    note = "" if tsrc == r else f"   tokenizer measured as {TOKENIZER_PANEL[tsrc]}"
+    print(f"  ok      {lab:<14} {b:.1f}B{note}")
 for r in blocked:
-    print(f"  missing {GENERATION_PANEL[r][0]:<14} {ACCESS.get(r, \'tokenizer unavailable\')[:70]}")
+    lab, _, tsrc = GENERATION_PANEL[r]
+    print(f"  missing {lab:<14} {ACCESS.get(tsrc, \'tokenizer unavailable\')[:70]}")
+
+# Where a burden is borrowed from another checkpoint, prove the tokenizers really
+# are the same one. If they are not, the borrowed number is meaningless and the
+# backbone leaves the panel -- which is better than a quietly wrong H2 point.
+PROBE = "Kuch log out-of-the-way jagah par jate hain, kyunki \\u0935\\u0939 \\u0926\\u0942\\u0930 \\u0939\\u0948."
+for r in list(GEN_PANEL):
+    lab, _, tsrc = GENERATION_PANEL[r]
+    if tsrc == r:
+        continue
+    a, _ = load_tokenizer(r)
+    b, _ = load_tokenizer(tsrc)
+    same = (a is not None and b is not None and len(a) == len(b)
+            and a(PROBE)["input_ids"] == b(PROBE)["input_ids"])
+    print(f"  check   {lab:<14} shares {TOKENIZER_PANEL[tsrc]}\'s tokenizer: {same}")
+    if not same:
+        GEN_PANEL.remove(r)
+        SKIPPED[lab] = f"tokenizer differs from {TOKENIZER_PANEL[tsrc]}; borrowed burden invalid"
+    del a, b
 
 sizes = [GENERATION_PANEL[r][1] for r in GEN_PANEL]
 if sizes and max(sizes) / min(sizes) > 1.5:
@@ -728,9 +762,24 @@ if N_SOURCES < len(SOURCES):
 ''')
 
 code('''
+# Each backbone writes its own record the moment it finishes. A dropped Colab
+# session then costs one model, not the panel: loading alone runs 10-14 minutes
+# per model on a T4, so restarting four from scratch is most of a GPU-hour.
 MODEL_RESULTS = {}
+for f in sorted(pathlib.Path("out").glob("model.*.json")):
+    rec = json.loads(f.read_text(encoding="utf-8"))
+    hyp = pathlib.Path(rec["hyp_file"])
+    if hyp.exists() and len(hyp.read_text(encoding="utf-8").splitlines()) == len(SOURCES_RUN):
+        MODEL_RESULTS[rec["label"]] = rec
+        print(f"resuming: {rec['label']} already complete ({rec['gpu_hours']:.3f} GPU-h)")
+    else:
+        print(f"discarding {f.name}: its generations are missing or short")
+        f.unlink()
+
 for repo in GEN_PANEL:
-    label = AVAILABLE[repo]
+    label = GENERATION_PANEL[repo][0]
+    if label in MODEL_RESULTS:
+        continue
     print(f"\\n=== {label} ===")
     t0 = time.time()
     try:
@@ -751,10 +800,13 @@ for repo in GEN_PANEL:
     print(f"  sample: {hyps[0][:90]}")
 
     MODEL_RESULTS[label] = {
-        "repo": repo, "per_byte_nll": nll, "hyp_file": out_path,
+        "label": label, "repo": repo, "per_byte_nll": nll, "hyp_file": out_path,
+        "tokenizer_from": TOK_SOURCE[label],
         "seconds": {"load": round(load_s, 1), "nll": round(nll_s, 1), "gen": round(gen_s, 1)},
         "gpu_hours": round((load_s + nll_s + gen_s) / 3600, 4),
     }
+    pathlib.Path(f"out/model.{label}.json").write_text(
+        json.dumps(MODEL_RESULTS[label], indent=2), encoding="utf-8")
     free(model, tok)
 
 pathlib.Path("out/model_panel.json").write_text(
@@ -788,6 +840,21 @@ spelling" from "wrong meaning".
 
 The spelling gap is the one worth watching: it is this project's own instrument for separating
 orthographic error from semantic error, and it is why normalised chrF++ exists.
+
+**None of these numbers can be read on its own.** HinGE's references are code-mixed, and a
+code-mixed Hindi–English sentence keeps long runs of English. So a system that returns its input
+unchanged already overlaps the reference heavily, and chrF++ rewards it for doing nothing. The next
+cell therefore scores two things that are not systems:
+
+* the **floor** — the English source, submitted untouched;
+* the **ceiling** — one human reference judged against the *other* human references for the same
+  source, which is what a real translator scores on this metric.
+
+If the floor comes out above the ceiling, chrF++ on this corpus is ranking English retention rather
+than translation quality, and the backbone ordering it produces is an ordering of how much English
+each model left alone. That would not be a flaw in the run; it would be the most useful thing the
+run has to say, and the verdict cells below report it as such. The ranking then belongs to the
+code-mixing metrics — CMI, SPF, M-index — which copying cannot win.
 """)
 
 code('''
@@ -810,16 +877,26 @@ def ref_streams(sets):
 
 STREAMS = ref_streams(REF_SETS)
 
-def score_system(hyps, sources):
-    """Every metric for one system. Multi-reference where the metric supports it."""
+def score_system(hyps, sources, sets=None):
+    """Every metric for one system. Multi-reference where the metric supports it.
+
+    `sets` replaces the reference sets. The human anchor needs it: scoring a
+    reference against the set that contains it returns 100 and measures nothing.
+    """
+    ref_sets = REF_SETS if sets is None else sets
+    streams  = STREAMS  if sets is None else ref_streams(ref_sets)
     out = {}
-    out["chrf++"] = _chrf.corpus_score(hyps, STREAMS).score
-    out["bleu"]   = _bleu.corpus_score(hyps, STREAMS).score
-    # TER and ROUGE-L/WER take the best-matching reference per item, as section 4.4 commits.
-    out["ter"]    = st.mean([min(_ter.sentence_score(h, s).score for s in sets)
-                             for h, sets in zip(hyps, REF_SETS)])
+    out["chrf++"] = _chrf.corpus_score(hyps, streams).score
+    out["bleu"]   = _bleu.corpus_score(hyps, streams).score
+    # TER and ROUGE-L/WER take the best-matching reference per item, as section 4.4
+    # commits. Each reference goes in as a one-element list: sacreBLEU rejects a bare
+    # string. Handing it the whole set instead would NOT be the same number -- it takes
+    # the minimum edits but divides by the mean reference length, which is a different
+    # rule from the one section 4.4 registered.
+    out["ter"]    = st.mean([min(_ter.sentence_score(h, [s]).score for s in rs)
+                             for h, rs in zip(hyps, ref_sets)])
     norm_h = [run_eval.normalise(h) for h in hyps]
-    norm_s = [[run_eval.normalise(r) for r in s] for s in REF_SETS]
+    norm_s = [[run_eval.normalise(r) for r in s] for s in ref_sets]
     out["chrf++_norm"] = _chrf.corpus_score(norm_h, ref_streams(norm_s)).score
     out["spelling_gap"] = out["chrf++_norm"] - out["chrf++"]
     # code-mixing: is it switching like a person?
@@ -835,33 +912,100 @@ def score_system(hyps, sources):
         1 for h in hyps if any("\\u0900" <= c <= "\\u097f" for c in h))
     return out
 
-# Human references as the target, and the English source as the floor.
-HUMAN = [s[0] for s in REF_SETS]
-print("anchors computed on the same scorer:")
-for name, hyps in (("human reference", HUMAN), ("English source (floor)", SOURCES_RUN)):
-    s = score_system(hyps, SOURCES_RUN)
-    print(f"  {name:<24} CMI {s['cmi']:>6.2f}  SPF {s['spf']:>6.4f}  M {s['m_index']:>6.4f}")
+# Anchors, scored by the scorer above so they sit on the same scale as every
+# system. Two of them matter:
+#
+#   FLOOR    the English source, untouched. HinGE's references keep long English
+#            spans, so returning the input unchanged already scores.
+#   CEILING  reference #1 judged against the OTHER human references for the same
+#            source -- what a real translator scores on this metric.
+#
+# The ceiling is computed on the 194 sources that have a second reference, so the
+# floor is recomputed on that same subset to make the pair comparable. If the
+# floor outscores the human, chrF++ is not ranking translation quality on this
+# corpus; it is ranking how much English was left in place. That is a result
+# about the metric, and it governs how every other number here may be read.
+MULTI = [i for i, s in enumerate(REF_SETS) if len(s) >= 2]
+HELD  = [REF_SETS[i][1:] for i in MULTI]
+SUB_SRC = [SOURCES_RUN[i] for i in MULTI]
+
+ANCHORS = {
+    "English source (FLOOR)":      (score_system(SOURCES_RUN, SOURCES_RUN), len(REF_SETS)),
+    "human translator (CEILING)":  (score_system([REF_SETS[i][0] for i in MULTI],
+                                                 SUB_SRC, sets=HELD), len(MULTI)),
+    "English source, same subset": (score_system(SUB_SRC, SUB_SRC, sets=HELD), len(MULTI)),
+}
+FLOOR = ANCHORS["English source (FLOOR)"][0]["chrf++"]
+CEIL_H = ANCHORS["human translator (CEILING)"][0]["chrf++"]
+CEIL_E = ANCHORS["English source, same subset"][0]["chrf++"]
+
+print("anchors, computed on the same scorer:")
+hdr = f"  {'anchor':<28}{'n':>5}{'chrF++':>9}{'BLEU':>8}{'TER':>8}{'CMI':>8}{'SPF':>8}"
+print(hdr); print("  " + "-" * (len(hdr) - 2))
+for name, (s, n) in ANCHORS.items():
+    print(f"  {name:<28}{n:>5}{s['chrf++']:>9.2f}{s['bleu']:>8.2f}{s['ter']:>8.2f}"
+          f"{s['cmi']:>8.2f}{s['spf']:>8.4f}")
+
+gap = CEIL_E - CEIL_H
+print(f"\\nchrF++ floor = {FLOOR:.2f} on all {len(REF_SETS)} sources.")
+print(f"On the {len(MULTI)} multi-reference sources, untouched English scores "
+      f"{CEIL_E:.2f} and a human translator {CEIL_H:.2f}.")
+if gap > 0:
+    print(f"=> Doing nothing beats a human by {gap:.2f} chrF++. On this corpus the metric\\n"
+          f"   ranks English retention, not translation. Report chrF++ only beside these\\n"
+          f"   two anchors, and rank systems on the code-mixing metrics.")
+else:
+    print(f"=> The human clears the do-nothing baseline by {-gap:.2f} chrF++; the metric "
+          "separates translation from copying here.")
 ''')
 
 code('''
+def copy_rate(hyps, sources):
+    """Fraction of outputs returned verbatim. The floor's score, made legible."""
+    return sum(1 for h, s in zip(hyps, sources) if h.strip() == s.strip()) / len(sources)
+
 SCORES = {}
 for label, info in MODEL_RESULTS.items():
     hyps = [l.rstrip("\\n") for l in open(info["hyp_file"], encoding="utf-8")]
     hyps = (hyps + [""] * len(SOURCES_RUN))[:len(SOURCES_RUN)]
     s = score_system(hyps, SOURCES_RUN)
     s["per_byte_nll"] = info["per_byte_nll"]
-    s["burden"] = burd.get(label, float("nan"))
-    s["hinglish_fertility"] = hing.get(label, float("nan"))
+    # Burden and fertility come from Part A, under the label of the tokenizer this
+    # backbone actually uses -- which is its own, except where one was borrowed.
+    tok_label = TOK_SOURCE.get(label, label)
+    s["tokenizer_from"] = tok_label
+    s["burden"] = burd.get(tok_label, float("nan"))
+    s["hinglish_fertility"] = hing.get(tok_label, float("nan"))
+    s["copy_rate"] = copy_rate(hyps, SOURCES_RUN)
+    s["vs_floor"] = s["chrf++"] - FLOOR
     SCORES[label] = s
 
-cols = ["chrf++", "chrf++_norm", "spelling_gap", "bleu", "ter", "cmi", "spf",
-        "per_byte_nll", "burden"]
-hdr = f"{'backbone':<14}" + "".join(f"{c:>14}" for c in cols)
-print(hdr); print("-" * len(hdr))
-for label, s in sorted(SCORES.items(), key=lambda kv: -kv[1]["chrf++"]):
-    print(f"{label:<14}" + "".join(f"{s[c]:>14.3f}" for c in cols))
+# The floor goes in the table, not in a footnote. A system below it is beaten by
+# returning the English unchanged, and that has to be visible in the ranking
+# itself rather than left for the reader to work out.
+FLOOR_ROW = dict(ANCHORS["English source (FLOOR)"][0])
+FLOOR_ROW.update(per_byte_nll=float("nan"), burden=float("nan"),
+                 hinglish_fertility=float("nan"), copy_rate=1.0, vs_floor=0.0)
 
-pathlib.Path("out/scores.json").write_text(json.dumps(SCORES, indent=2), encoding="utf-8")
+cols = ["chrf++", "vs_floor", "copy_rate", "bleu", "ter", "cmi", "spf",
+        "spelling_gap", "per_byte_nll", "burden"]
+hdr = f"{'system':<16}" + "".join(f"{c:>13}" for c in cols)
+print(hdr); print("-" * len(hdr))
+for label, s in sorted(list(SCORES.items()) + [("** FLOOR **", FLOOR_ROW)],
+                       key=lambda kv: -kv[1]["chrf++"]):
+    print(f"{label:<16}" + "".join(f"{s[c]:>13.3f}" for c in cols))
+
+below = [l for l, s in SCORES.items() if s["vs_floor"] < 0]
+print(f"\\n{len(below)} of {len(SCORES)} backbones score below the do-nothing floor"
+      + (": " + ", ".join(below) if below else ""))
+print(f"human translator on this metric: {CEIL_H:.2f} chrF++  "
+      f"(untouched English on the same subset: {CEIL_E:.2f})")
+
+pathlib.Path("out/scores.json").write_text(json.dumps(
+    {"systems": SCORES,
+     "anchors": {k: {"scores": v[0], "n_sources": v[1]} for k, v in ANCHORS.items()},
+     "floor_chrf": FLOOR, "human_ceiling_chrf": CEIL_H,
+     "english_on_ceiling_subset_chrf": CEIL_E}, indent=2), encoding="utf-8")
 ''')
 
 # ------------------------------------------------------- 9. H2 verdict
@@ -911,17 +1055,47 @@ if n >= 3:
     rho_nll = spearman([SCORES[l]["per_byte_nll"] for l in labels], y)
     print(f"Spearman rho(per-byte NLL, chrF++) = {rho_nll:+.3f}")
 
+    # The registered rule, applied exactly as written. Both the support and the
+    # refutation branches need n >= 4: the rule lists "n < 4" under inconclusive,
+    # so a three-point panel cannot refute H2 any more than it can support it.
     if n >= 4 and rho <= -0.6:
         v = "SUPPORTS H2: higher spelling burden tracks lower zero-shot quality."
-    elif rho >= 0:
+    elif n >= 4 and rho >= 0:
         v = "REFUTES H2: burden does not cost quality in this panel."
     else:
         v = f"INCONCLUSIVE under the pre-registered rule (n={n}, rho={rho:+.3f})."
     print("\\n" + "=" * 78); print(v); print("=" * 78)
     print("\\nn is small by construction. Read this as a direction, not a coefficient.")
+
+    # H2's dependent variable is chrF++, and the anchor cell may have just shown
+    # that chrF++ ranks English retention on this corpus. Where it has, the
+    # registered correlation is reported unchanged -- it is what was registered --
+    # and a second one is reported beside it on a dependent variable that copying
+    # cannot win: distance from the human code-mixing index. That second number is
+    # EXPLORATORY. It was chosen after seeing the data and settles nothing.
+    HUMAN_CMI = ANCHORS["human translator (CEILING)"][0]["cmi"]
+    d = [abs(SCORES[l]["cmi"] - HUMAN_CMI) for l in labels]
+    rho_cmi = spearman(x, d)
+    rho_copy = spearman([SCORES[l]["copy_rate"] for l in labels], y)
+    print(f"\\nexploratory, not the registered test (human CMI = {HUMAN_CMI:.2f}):")
+    print(f"  rho(burden, |CMI - human|) = {rho_cmi:+.3f}   "
+          "+ a heavier burden switches less like a person, - more like one")
+    print(f"  rho(copy rate, chrF++)     = {rho_copy:+.3f}   "
+          "near +1 means the metric is ranking copying")
+    if CEIL_E > CEIL_H:
+        print("  chrF++ is below its own do-nothing floor for a human translator, so the\\n"
+              "  registered H2 verdict above is a statement about English retention.")
+
     pathlib.Path("out/h2_correlation.json").write_text(json.dumps(
         {"n": n, "labels": labels, "rho_burden_chrf": rho, "ci95": [lo, hi],
-         "rho_nll_chrf": rho_nll, "verdict": v}, indent=2), encoding="utf-8")
+         "rho_nll_chrf": rho_nll, "verdict": v,
+         "exploratory": {"human_cmi": HUMAN_CMI, "rho_burden_cmi_distance": rho_cmi,
+                         "rho_copyrate_chrf": rho_copy,
+                         "note": "chosen after seeing the data; not the registered test"},
+         "metric_caveat": {"floor_chrf": FLOOR, "human_ceiling_chrf": CEIL_H,
+                           "english_on_same_subset_chrf": CEIL_E,
+                           "chrf_ranks_retention": bool(CEIL_E > CEIL_H)}},
+        indent=2), encoding="utf-8")
 else:
     print(f"Only {n} backbones scored - too few for a correlation. Reported as not tested.")
 ''')
@@ -974,12 +1148,29 @@ code('''
 if len(SCORES) >= 3:
     fig, ax = plt.subplots(figsize=(8.4, 5.2), dpi=150)
     fig.patch.set_facecolor(SURFACE); ax.set_facecolor(SURFACE)
-    for l in SCORES:
-        if SCORES[l]["burden"] == SCORES[l]["burden"]:
-            ax.scatter(SCORES[l]["burden"], SCORES[l]["chrf++"], s=90, color=ACC, zorder=3)
-            ax.annotate(l, (SCORES[l]["burden"], SCORES[l]["chrf++"]),
-                        textcoords="offset points", xytext=(8, 4),
-                        fontsize=9, color=INK)
+    pts = [(SCORES[l]["burden"], SCORES[l]["chrf++"], l) for l in SCORES
+           if SCORES[l]["burden"] == SCORES[l]["burden"]]
+    mid = (min(b for b, _, _ in pts) + max(b for b, _, _ in pts)) / 2 if pts else 0
+    for b, q, l in pts:
+        ax.scatter(b, q, s=90, color=ACC, zorder=3)
+        # Points on the right half take their label on the left, or it runs off
+        # the axis; the anchor lines are labelled on the left, so they cannot
+        # collide with a right-hand point either.
+        right = b > mid
+        ax.annotate(l, (b, q), textcoords="offset points",
+                    xytext=(-10 if right else 10, 5),
+                    ha="right" if right else "left", fontsize=9, color=INK)
+    ax.margins(x=0.14, y=0.12)
+    # The two anchors are drawn on the same axis as the points. Without them the
+    # chart invites the reader to rank the backbones top to bottom, which on this
+    # corpus is a ranking of how much English each one left alone.
+    ax.axhline(FLOOR, color=MUTED, ls="--", lw=1.1, zorder=2)
+    ax.text(0.008, FLOOR, f"English left untouched: {FLOOR:.1f}", ha="left", va="bottom",
+            transform=ax.get_yaxis_transform(), fontsize=8.5, color=MUTED)
+    ax.axhline(CEIL_H, color=WARN, ls=":", lw=1.3, zorder=2)
+    ax.text(0.008, CEIL_H, f"a human translator: {CEIL_H:.1f}", ha="left", va="bottom",
+            transform=ax.get_yaxis_transform(), fontsize=8.5, color=WARN)
+
     ax.set_xlabel("spelling-variant burden  (tokens per spelling)", fontsize=10)
     ax.set_ylabel("zero-shot chrF++", fontsize=10)
     ax.set_title("Does a costlier tokenizer produce worse Hinglish?",

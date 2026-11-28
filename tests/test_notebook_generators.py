@@ -296,3 +296,63 @@ def test_notebooks_do_not_pin_sentencepiece_below_the_wheel_floor():
                     f"{nb_path.name} requires sentencepiece{op}{m.group(2)}, which has no "
                     "cp313 wheel. On current Colab that is a source build and a failed "
                     "install, and the SentencePiece tokenizers drop out of the panel.")
+
+
+# --------------------------------------------------------------- H2's panel size
+
+def _literal_assignment(nb, name):
+    """Evaluate a literal dict/list assigned at top level in some code cell."""
+    for src in _code_cells(nb):
+        if f"{name} = " not in src:
+            continue
+        for node in ast.parse(src).body:
+            if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                    and getattr(node.targets[0], "id", None) == name):
+                return ast.literal_eval(node.value)
+    raise AssertionError(f"no literal assignment to {name}")
+
+
+def _tokenizer_study():
+    return json.loads((ROOT / "notebooks/tokenizer_root_cause_study.ipynb")
+                      .read_text(encoding="utf-8"))
+
+
+def test_the_generation_panel_can_actually_decide_h2():
+    """H2's rule needs n >= 4 backbones; a 3-model panel is inconclusive by arithmetic.
+
+    This is not a style point. The first full run of this notebook spent 0.82
+    GPU-hours to reach a verdict that was fixed before the runtime booted, because
+    the panel held three models against a rule requiring four. A panel that cannot
+    decide the hypothesis it was built for is a bug in the experiment.
+    """
+    panel = _literal_assignment(_tokenizer_study(), "GENERATION_PANEL")
+    assert len(panel) >= 4, (
+        f"{len(panel)} backbones; H2's registered rule reports inconclusive below 4")
+
+
+def test_every_backbone_is_scored_against_a_tokenizer_part_a_measured():
+    """Burden and fertility come from Part A, so each model must name a panel entry.
+
+    A backbone whose tokenizer is missing from Part A carries NaN burden, drops out
+    of the correlation, and silently shrinks n -- the exact failure the test above
+    exists to prevent, arriving by a different door.
+    """
+    nb = _tokenizer_study()
+    gen = _literal_assignment(nb, "GENERATION_PANEL")
+    toks = _literal_assignment(nb, "TOKENIZER_PANEL")
+    for repo, entry in gen.items():
+        assert len(entry) == 3, f"{repo}: expected (label, size, tokenizer repo)"
+        assert entry[2] in toks, f"{repo}: tokenizer {entry[2]} is not in the Part A panel"
+
+
+def test_a_borrowed_tokenizer_is_verified_before_its_burden_is_reused():
+    """Where a model borrows another checkpoint's measured burden, the notebook
+    must check the two tokenizers are the same one -- not assume it."""
+    nb = _tokenizer_study()
+    gen = _literal_assignment(nb, "GENERATION_PANEL")
+    borrowed = [r for r, e in gen.items() if e[2] != r]
+    if not borrowed:
+        pytest.skip("no backbone borrows a tokenizer")
+    src = "\n".join(_code_cells(nb))
+    assert "shares" in src and "input_ids" in src, (
+        "a borrowed burden must be justified by comparing token ids at run time")
