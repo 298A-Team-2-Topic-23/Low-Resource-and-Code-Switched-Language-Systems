@@ -170,7 +170,28 @@ def main():
                     help="how many checkpoints to retain (disk, not quality)")
     ap.add_argument("--resume", action="store_true",
                     help="continue from the newest checkpoint in --out if one exists")
+    ap.add_argument("--dev", help="validation split TSV. Without it nothing defends the "
+                                  "checkpoint this run ships: training loss falls whether "
+                                  "or not the model is still generalising")
+    ap.add_argument("--eval-steps", type=int, default=0,
+                    help="evaluate every N optimiser steps (needs --dev). 0 disables")
+    ap.add_argument("--load-best", action="store_true",
+                    help="ship the checkpoint with the lowest validation loss rather than "
+                         "the last one. Needs --dev and --eval-steps")
+    ap.add_argument("--dev-limit", type=int, default=400,
+                    help="cap the validation set; the full dev split costs more than it "
+                         "adds at this scale")
     args = ap.parse_args()
+
+    # Argument contradictions are caught here, before the 15 GB download and the
+    # model load. Checking them after would mean waiting minutes to be told the
+    # command was wrong.
+    if args.load_best and not args.dev:
+        sys.exit("--load-best needs --dev: there is no validation loss to select on")
+    if args.load_best and not args.eval_steps:
+        sys.exit("--load-best needs --eval-steps: nothing is evaluated to select from")
+    if args.eval_steps and not args.dev:
+        sys.exit("--eval-steps needs --dev: there is no validation set to evaluate")
 
     effective = args.batch_size * args.grad_accum
     if not 16 <= effective <= 128:
@@ -276,6 +297,15 @@ def main():
             sys.exit("{} examples have no unmasked label after truncation -- raise "
                      "--max-len".format(masked))
 
+        eval_dataset = None
+        if args.dev:
+            dev_pairs = read_pairs(args.dev, args.src_col, args.tgt_col, args.dev_limit)
+            eval_dataset = [build_example(tok, s, t, args.max_len) for s, t in dev_pairs]
+            print("validation: {:,} examples from {}".format(len(eval_dataset), args.dev))
+            cfg["dev"] = args.dev
+            cfg["n_dev"] = len(eval_dataset)
+
+
         targs = TrainingArguments(
             output_dir=args.out,
             per_device_train_batch_size=args.batch_size,
@@ -289,17 +319,31 @@ def main():
             fp16=use_fp16,
             gradient_checkpointing=True,
             logging_steps=10,
+            # Evaluation is off unless asked for, so existing commands behave
+            # identically. With --dev and --eval-steps the run gains a validation
+            # curve, which is what lets anyone say the shipped checkpoint is the
+            # right one rather than merely the last one.
+            eval_strategy=("steps" if (eval_dataset and args.eval_steps) else "no"),
+            eval_steps=args.eval_steps or None,
+            per_device_eval_batch_size=max(1, args.batch_size),
+            load_best_model_at_end=bool(args.load_best and eval_dataset and args.eval_steps),
+            metric_for_best_model="eval_loss",
+            greater_is_better=False,
             # A checkpoint every --save-steps, so a severed Colab session costs
             # minutes rather than the whole run. Default 0 keeps the old
             # behaviour for short runs, where checkpointing is only overhead.
-            save_strategy="steps" if args.save_steps else "no",
-            save_steps=args.save_steps or 500,
+            # load_best_model_at_end requires save_strategy to match eval_strategy
+            # and the step counts to be compatible, so --load-best forces saving
+            # on the evaluation cadence rather than failing inside Trainer.
+            save_strategy=("steps" if (args.save_steps or args.load_best) else "no"),
+            save_steps=(args.eval_steps if args.load_best else (args.save_steps or 500)),
             save_total_limit=args.keep_checkpoints,
             report_to=[],
             seed=args.seed,
             data_seed=args.seed,
         )
         trainer = Trainer(model=model, args=targs, train_dataset=dataset,
+                          eval_dataset=eval_dataset,
                           data_collator=Collator(tok.pad_token_id))
 
         # Resuming is opt-in and reported. A silent resume onto a checkpoint
@@ -318,7 +362,41 @@ def main():
                       .format(args.out))
         result = trainer.train(resume_from_checkpoint=resume_from)
 
+        # The loss curve. Trainer keeps it in state.log_history and then it is
+        # discarded when the process exits; the 11 November A100 runs recorded
+        # only a final train_loss, so the run that produced the reported result
+        # has no curve at all and Team Meeting slide 6 had to use a superseded
+        # one. Writing it beside the adapter costs nothing and stops that
+        # recurring.
+        curve = [{k: v for k, v in e.items()
+                  if k in ("step", "epoch", "loss", "eval_loss", "learning_rate")}
+                 for e in trainer.state.log_history]
+        train_curve = [(e["step"], e["loss"]) for e in curve if "loss" in e]
+        val_curve = [(e["step"], e["eval_loss"]) for e in curve if "eval_loss" in e]
         Path(args.out).mkdir(parents=True, exist_ok=True)
+        (Path(args.out) / "loss_curve.json").write_text(
+            json.dumps({"log_history": curve}, indent=2), encoding="utf-8")
+        run.log_metric("train_curve", [{"step": s_, "loss": l} for s_, l in train_curve])
+        if val_curve:
+            run.log_metric("val_curve", [{"step": s_, "loss": l} for s_, l in val_curve])
+            best_step, best_loss = min(val_curve, key=lambda t: t[1])
+            last_step, last_loss = val_curve[-1]
+            run.log_metric("best_val_loss", best_loss)
+            run.log_metric("best_val_step", best_step)
+            run.log_metric("shipped_best_checkpoint", bool(args.load_best))
+            print("\nvalidation: best {:.4f} at step {}, last {:.4f} at step {}".format(
+                best_loss, best_step, last_loss, last_step))
+            if last_loss > best_loss * 1.05 and last_step > best_step:
+                print("OVERFITTING: final validation is {:.1%} worse than the best. "
+                      "{}".format(last_loss / best_loss - 1,
+                                  "--load-best shipped the best checkpoint."
+                                  if args.load_best else
+                                  "This run shipped the LAST checkpoint; re-run with "
+                                  "--load-best, or report the selection as unvalidated."))
+        else:
+            print("\nno validation curve: pass --dev and --eval-steps to get one")
+
+
         model.save_pretrained(args.out)
         tok.save_pretrained(args.out)
         (Path(args.out) / "train_config.json").write_text(
