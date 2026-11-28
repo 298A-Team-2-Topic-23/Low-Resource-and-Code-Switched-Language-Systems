@@ -7,6 +7,7 @@ second -- that is the proof the fix changed behaviour, not just code.
 """
 
 import importlib.util
+import json
 import sys
 import re
 import unicodedata
@@ -253,3 +254,69 @@ def test_compare_cli_prints_the_verdict(tmp_path):
                           "--bootstrap", "200"], capture_output=True, text=True, check=True).stdout
     assert "| M2 vs M1 |" in out and "**improvement**" in out
     assert "decision rule registered 2026-11-11" in out
+
+
+# --------------------------------------------------------------------------- TER
+# TER was added for one reason: WER charges a reordered constituent as a run of
+# substitutions, so it cannot tell "same words, wrong order" from "wrong words".
+# Romanized Hinglish reorders constituents freely, so that distinction is not a
+# nicety here. These tests pin the property that justifies the metric, rather than
+# pinning a number sacreBLEU owns.
+
+_TER_REF = ["Please submit your assignment Friday tak"]
+_TER_REORDERED = ["Friday tak submit your assignment please"]
+_TER_WRONG = ["Please deliver your homework Monday mein"]
+
+
+def test_wer_cannot_separate_reordering_from_error_but_ter_can():
+    reordered_wer, wrong_wer = ev.wer(_TER_REORDERED, _TER_REF), ev.wer(_TER_WRONG, _TER_REF)
+    assert reordered_wer == wrong_wer, (
+        "this test's premise is that WER ties these two; if sacreBLEU or the "
+        "tokeniser changed so that it no longer does, TER's justification needs rewriting")
+    assert ev.ter(_TER_REORDERED, _TER_REF) < ev.ter(_TER_WRONG, _TER_REF)
+
+
+def test_ter_is_zero_for_an_exact_match_and_positive_otherwise():
+    assert ev.ter(_TER_REF, _TER_REF) == 0.0
+    assert ev.ter(_TER_WRONG, _TER_REF) > 0.0
+
+
+def test_ter_statistics_are_additive():
+    """The paired bootstrap resamples per-sentence statistics, so they must sum."""
+    hyps, refs = _TER_REORDERED + _TER_WRONG, _TER_REF * 2
+    stats = ev.sentence_stats(hyps, refs)
+    assert len(stats["ter"]) == 2
+    assert ev.score_from_stats("ter", stats["ter"]) == pytest.approx(ev.ter(hyps, refs))
+
+
+def test_ter_takes_the_best_of_several_references():
+    refs = [[_TER_WRONG[0], _TER_REF[0]]]
+    assert ev.ter(_TER_REF, refs) == 0.0
+
+
+def test_score_all_reports_ter():
+    scores = ev.score_all(_TER_REORDERED, _TER_REF)
+    assert "ter" in scores and scores["ter"] > 0
+
+
+def test_bootstrap_knows_ter_is_lower_is_better():
+    """A lower TER must read as a win, the way it does for WER."""
+    assert "ter" in ev.LOWER_IS_BETTER and "wer" in ev.LOWER_IS_BETTER
+    better = [ev.sentence_stats(_TER_REORDERED * 4, _TER_REF * 4)]
+    worse = [ev.sentence_stats(_TER_WRONG * 4, _TER_REF * 4)]
+    good = ev.paired_bootstrap(better, worse, "ter", samples=200, seed=7)
+    bad = ev.paired_bootstrap(worse, better, "ter", samples=200, seed=7)
+    assert good["diff"] < 0 < bad["diff"]
+    assert good["p"] < 0.05 < bad["p"]
+
+
+def test_report_still_prints_rows_recorded_before_ter_existed(tmp_path, capsys):
+    """results.jsonl holds rows with no TER; the report must not crash on them."""
+    old = {"system": "M2 (pre-TER)", "n_seeds": 3, "cs_penalty": None,
+           "metrics": {k: {"mean": 1.0, "std": 0.1, "ci95": [0.9, 1.1]}
+                       for k in ("chrf++", "chrf++_norm", "bleu", "rouge_l", "wer")}}
+    path = tmp_path / "results.jsonl"
+    path.write_text(json.dumps(old) + "\n", encoding="utf-8")
+    ev.print_report(path)
+    out = capsys.readouterr().out
+    assert "M2 (pre-TER)" in out and "ter" in out

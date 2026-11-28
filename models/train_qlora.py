@@ -69,6 +69,17 @@ SYSTEM_PROMPT = (
 TARGET_MODULES = ["q_proj", "k_proj", "v_proj", "o_proj",
                   "gate_proj", "up_proj", "down_proj"]
 
+# Named presets rather than a free-text list: an ablation arm should be a word in a
+# run record, comparable across runs, and not a list someone retyped with o_proj
+# missing. "all" is the M2 reference. "attention" is the arm that tests whether the
+# MLP projections were worth adapting at all.
+MODULE_PRESETS = {
+    "all": TARGET_MODULES,
+    "attention": ["q_proj", "k_proj", "v_proj", "o_proj"],
+    "mlp": ["gate_proj", "up_proj", "down_proj"],
+    "qv": ["q_proj", "v_proj"],          # the original LoRA paper's choice
+}
+
 
 def read_pairs(path, src_col=0, tgt_col=1, limit=None):
     """TSV of (english, hinglish). Extra columns are ignored."""
@@ -88,14 +99,22 @@ def read_pairs(path, src_col=0, tgt_col=1, limit=None):
     return rows[:limit] if limit else rows
 
 
-def build_example(tokenizer, src, tgt, max_len):
-    """One training example with the loss masked to the completion.
+def build_example(tokenizer, src, tgt, max_len, loss_on="completion"):
+    """One training example, with the loss masked to `loss_on`.
 
     The prompt is rendered through the model's own chat template so training and
     generation see the same framing; `generate_zeroshot.py` builds its prompt the same
-    way. Everything before the assistant's turn is labelled -100 so no loss is taken on
-    it -- otherwise the model learns to reproduce the instruction.
+    way.
+
+    loss_on="completion" labels everything before the assistant's turn -100, so no
+    loss is taken on it -- otherwise the model learns to reproduce the instruction.
+    That is what M2 trained with. loss_on="full" takes the loss over prompt and
+    completion alike, which is the cheaper thing many SFT scripts do by default; it
+    exists here so the ablation can measure what that default costs rather than
+    asserting it.
     """
+    if loss_on not in ("completion", "full"):
+        raise ValueError("loss_on must be 'completion' or 'full', not {!r}".format(loss_on))
     prompt = tokenizer.apply_chat_template(
         [{"role": "system", "content": SYSTEM_PROMPT},
          {"role": "user", "content": src}],
@@ -107,7 +126,8 @@ def build_example(tokenizer, src, tgt, max_len):
         target_ids = target_ids + [tokenizer.eos_token_id]
 
     input_ids = prompt_ids + target_ids
-    labels = [-100] * len(prompt_ids) + list(target_ids)
+    labels = (list(input_ids) if loss_on == "full"
+              else [-100] * len(prompt_ids) + list(target_ids))
 
     # Truncate from the left so the completion always survives; a right truncation would
     # drop the very tokens the loss is computed on.
@@ -178,6 +198,14 @@ def main():
     ap.add_argument("--load-best", action="store_true",
                     help="ship the checkpoint with the lowest validation loss rather than "
                          "the last one. Needs --dev and --eval-steps")
+    ap.add_argument("--target-modules", default="all", choices=sorted(MODULE_PRESETS),
+                    help="which linear projections the adapter touches. 'all' is the M2 "
+                         "reference; the others exist for the ablation")
+    ap.add_argument("--loss-on", default="completion", choices=("completion", "full"),
+                    help="'completion' masks the prompt out of the loss (M2's setting); "
+                         "'full' takes the loss over the prompt too")
+    ap.add_argument("--arm", help="ablation arm name, recorded in the run record and used "
+                                  "as the run name so arms do not overwrite each other")
     ap.add_argument("--dev-limit", type=int, default=400,
                     help="cap the validation set; the full dev split costs more than it "
                          "adds at this scale")
@@ -253,16 +281,24 @@ def main():
         bnb_4bit_compute_dtype=compute_dtype,
     )
 
+    modules = MODULE_PRESETS[args.target_modules]
+
     cfg = {
         "model": args.model, "seed": args.seed, "rank": args.rank, "alpha": args.alpha,
         "dropout": args.dropout, "lr": args.lr, "epochs": args.epochs,
         "effective_batch": effective, "max_len": args.max_len,
         "quantisation": "unquantised" if args.no_4bit else "nf4-double",
         "precision": "bf16" if use_bf16 else ("fp16" if use_fp16 else "fp32"),
-        "target_modules": TARGET_MODULES, "n_train": len(pairs),
+        "target_modules": modules, "target_preset": args.target_modules,
+        "loss_on": args.loss_on, "arm": args.arm or "reference",
+        "n_train": len(pairs),
     }
 
-    with RunLogger("model2-qlora", seed=args.seed, config=cfg) as run:
+    # Arms are separate runs. Sharing one name would leave the ablation table unable to
+    # say which record produced which row.
+    run_name = "m2-ablation-" + args.arm if args.arm else "model2-qlora"
+
+    with RunLogger(run_name, seed=args.seed, config=cfg) as run:
         t0 = time.time()
         print("loading {} ...".format(args.model))
         model = AutoModelForCausalLM.from_pretrained(
@@ -284,14 +320,14 @@ def main():
 
         model = get_peft_model(model, LoraConfig(
             r=args.rank, lora_alpha=args.alpha, lora_dropout=args.dropout,
-            target_modules=TARGET_MODULES, bias="none", task_type="CAUSAL_LM"))
+            target_modules=modules, bias="none", task_type="CAUSAL_LM"))
         trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
         total = sum(p.numel() for p in model.parameters())
         print("trainable {:,} of {:,} parameters ({:.3%})"
               .format(trainable, total, trainable / total))
         run.log_metric("trainable_parameters", trainable)
 
-        dataset = [build_example(tok, s, t, args.max_len) for s, t in pairs]
+        dataset = [build_example(tok, s, t, args.max_len, args.loss_on) for s, t in pairs]
         masked = sum(1 for d in dataset if all(x == -100 for x in d["labels"]))
         if masked:
             sys.exit("{} examples have no unmasked label after truncation -- raise "
@@ -300,7 +336,10 @@ def main():
         eval_dataset = None
         if args.dev:
             dev_pairs = read_pairs(args.dev, args.src_col, args.tgt_col, args.dev_limit)
-            eval_dataset = [build_example(tok, s, t, args.max_len) for s, t in dev_pairs]
+            # The dev examples are masked the same way as training, or eval_loss would
+            # not be comparable with train_loss within the same run.
+            eval_dataset = [build_example(tok, s, t, args.max_len, args.loss_on)
+                            for s, t in dev_pairs]
             print("validation: {:,} examples from {}".format(len(eval_dataset), args.dev))
             cfg["dev"] = args.dev
             cfg["n_dev"] = len(eval_dataset)

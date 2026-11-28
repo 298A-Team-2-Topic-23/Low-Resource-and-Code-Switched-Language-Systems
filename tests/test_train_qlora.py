@@ -82,6 +82,25 @@ class LabelMaskingTest(unittest.TestCase):
         ex = tq.build_example(self.tok, "x", "hi", max_len=512)
         self.assertEqual(ex["input_ids"][-1], FakeTokenizer.eos_token_id)
 
+    def test_full_loss_span_unmasks_the_prompt(self):
+        """The ablation arm must actually change the labels, not just the run record."""
+        completion = tq.build_example(self.tok, "irrelevant", "abc", max_len=512)
+        full = tq.build_example(self.tok, "irrelevant", "abc", max_len=512, loss_on="full")
+        self.assertEqual(full["input_ids"], completion["input_ids"],
+                         "the loss span must not change what the model reads")
+        self.assertEqual(full["labels"], full["input_ids"])
+        self.assertNotIn(-100, full["labels"])
+        self.assertIn(-100, completion["labels"])
+
+    def test_full_loss_span_still_truncates_to_max_len(self):
+        ex = tq.build_example(self.tok, "x", "abcde", max_len=6, loss_on="full")
+        self.assertEqual(len(ex["input_ids"]), 6)
+        self.assertEqual(len(ex["labels"]), 6)
+
+    def test_unknown_loss_span_raises_rather_than_masking_nothing(self):
+        with self.assertRaises(ValueError):
+            tq.build_example(self.tok, "x", "y", max_len=512, loss_on="prompt")
+
     def test_truncation_keeps_the_completion_not_the_prompt(self):
         """Truncating from the right would drop the only tokens carrying loss."""
         ex = tq.build_example(self.tok, "x", "abcde", max_len=6)
@@ -128,3 +147,26 @@ class RecipeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ModulePresetTest(unittest.TestCase):
+    """The presets are what an ablation arm names, so they have to stay honest."""
+
+    def test_all_is_the_m2_reference(self):
+        self.assertEqual(tq.MODULE_PRESETS["all"], tq.TARGET_MODULES)
+        self.assertEqual(len(tq.TARGET_MODULES), 7)
+
+    def test_attention_excludes_every_mlp_projection(self):
+        attn = set(tq.MODULE_PRESETS["attention"])
+        self.assertEqual(attn, {"q_proj", "k_proj", "v_proj", "o_proj"})
+        self.assertFalse(attn & set(tq.MODULE_PRESETS["mlp"]))
+
+    def test_attention_and_mlp_partition_all(self):
+        """If they did not, 'attention' would not be a single-variable change from 'all'."""
+        self.assertEqual(set(tq.MODULE_PRESETS["attention"]) | set(tq.MODULE_PRESETS["mlp"]),
+                         set(tq.MODULE_PRESETS["all"]))
+
+    def test_every_preset_is_a_subset_of_all(self):
+        for name, mods in tq.MODULE_PRESETS.items():
+            self.assertTrue(set(mods) <= set(tq.TARGET_MODULES), name)
+            self.assertEqual(len(set(mods)), len(mods), name + " repeats a module")

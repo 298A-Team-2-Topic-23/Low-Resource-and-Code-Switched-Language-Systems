@@ -14,6 +14,10 @@ Metrics
   BLEU                reported for comparability; unreliable here by design
   ROUGE-L             reported to compare against Gahoi et al. (2022), Table 2
   WER                 same reason
+  TER                 edit distance with shifts, so a reordered chunk is charged once
+                      rather than as a run of substitutions. Hinglish reorders
+                      constituents freely, which is exactly what WER cannot
+                      distinguish from being wrong. Lower is better
 
 Usage
 -----
@@ -69,7 +73,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 try:
-    from sacrebleu.metrics import BLEU, CHRF
+    from sacrebleu.metrics import BLEU, CHRF, TER
 except ImportError:
     sys.exit("pip install sacrebleu")
 
@@ -165,6 +169,14 @@ def tokenise(text: str):
 # indices, not a fresh pass over the text, so 1,000 samples take seconds.
 _CHRF = CHRF(word_order=2)          # word_order=2 is what the ++ means
 _BLEU = BLEU()
+# TER is edit distance with shifts, so a chunk moved rather than retyped is charged
+# once. Romanized Hinglish reorders constituents freely against an English source
+# ("Friday tak submit karo" / "submit karo Friday tak"), and WER charges that
+# reordering as a full substitution run. TER is the metric that separates "wrong
+# words" from "same words, different order"; the two reported together say which.
+# Lower is better, which the bootstrap sign has to know about.
+_TER = TER()
+LOWER_IS_BETTER = frozenset({"wer", "ter"})
 
 
 def ref_streams(refs):
@@ -292,6 +304,7 @@ def sentence_stats(hyps, refs):
         "bleu": _sacre_stats(_BLEU, hyps, sets),
         "rouge_l": rouge,
         "wer": wer_stats,
+        "ter": _sacre_stats(_TER, hyps, sets),
     }
 
 
@@ -306,10 +319,13 @@ def score_from_stats(metric, stats):
         return total[0] / max(total[1], 1)
     if metric == "wer":         # total edits / total reference words, 0-1
         return total[0] / max(total[1], 1)
+    if metric == "ter":         # sacreBLEU reports TER on 0-100, like chrF++
+        return _TER._compute_score_from_stats(total).score
     raise KeyError(metric)
 
 
-ROUNDING = {"chrf++": 3, "chrf++_norm": 3, "chrf++_fold": 3, "bleu": 3, "rouge_l": 4, "wer": 4}
+ROUNDING = {"chrf++": 3, "chrf++_norm": 3, "chrf++_fold": 3, "bleu": 3, "rouge_l": 4,
+            "wer": 4, "ter": 3}
 
 
 def score_all(hyps, refs, stats=None):
@@ -331,6 +347,11 @@ def bleu(hyps, refs):
 def rouge_l(hyps, refs):
     """Corpus ROUGE-L F1, computed per sentence and averaged (0-1 scale)."""
     return score_from_stats("rouge_l", sentence_stats(hyps, refs)["rouge_l"])
+
+
+def ter(hyps, refs):
+    """Corpus TER on sacreBLEU's 0-100 scale. Lower is better."""
+    return score_from_stats("ter", _sacre_stats(_TER, hyps, _as_sets(refs)))
 
 
 def wer(hyps, refs):
@@ -378,7 +399,7 @@ def paired_bootstrap(stats_a, stats_b, metric, samples=1000, seed=12345, level=0
         raise ValueError("paired bootstrap needs both systems scored on the same items")
     a = _resample_means(stats_a, metric, samples, seed)
     b = _resample_means(stats_b, metric, samples, seed)
-    sign = -1 if metric == "wer" else 1
+    sign = -1 if metric in LOWER_IS_BETTER else 1
     diffs = sorted(x - y for x, y in zip(a, b))
     observed = (statistics.mean(score_from_stats(metric, s[metric]) for s in stats_a)
                 - statistics.mean(score_from_stats(metric, s[metric]) for s in stats_b))
@@ -548,12 +569,15 @@ def print_report(path):
     rows = [json.loads(l) for l in Path(path).read_text(encoding="utf-8").splitlines() if l.strip()]
     if not rows:
         sys.exit("no results recorded yet")
-    cols = ["chrf++", "chrf++_norm", "bleu", "rouge_l", "wer"]
+    cols = ["chrf++", "chrf++_norm", "bleu", "rouge_l", "wer", "ter"]
     head = "| System | seeds | " + " | ".join(cols) + " | chrF++ 95% CI | CS penalty |"
     print("\n" + head)
     print("|" + "---|" * (len(cols) + 4))
     for r in rows:
-        cells = [fmt(r["metrics"][c]["mean"], r["metrics"][c]["std"]) for c in cols]
+        # Results recorded before a metric was added have no entry for it. Printing
+        # an em dash keeps the old rows in the table instead of crashing the report.
+        cells = [fmt(r["metrics"][c]["mean"], r["metrics"][c]["std"])
+                 if c in r["metrics"] else "—" for c in cols]
         ci = fmt_ci(r["metrics"]["chrf++"].get("ci95"))
         pen = f"{r['cs_penalty']:.3f}" if r.get("cs_penalty") is not None else "—"
         print(f"| {r['system']} | {r['n_seeds']} | " + " | ".join(cells) + f" | {ci} | {pen} |")
@@ -682,7 +706,7 @@ def main():
         samples = args.bootstrap or 1000
         print(f"\npaired bootstrap: {args.system} vs {args.vs_system}, {samples} samples")
         comparison = {"vs_system": args.vs_system, "vs_hyp_files": args.vs_hyp, "metrics": {}}
-        for k in ("chrf++", "chrf++_norm", "bleu", "rouge_l", "wer"):
+        for k in ("chrf++", "chrf++_norm", "bleu", "rouge_l", "wer", "ter"):
             r = paired_bootstrap(stats, vs_stats, k, samples, args.bootstrap_seed)
             comparison["metrics"][k] = {"diff": round(r["diff"], ROUNDING[k]),
                                         "ci95": [round(x, ROUNDING[k]) for x in r["ci95"]],
