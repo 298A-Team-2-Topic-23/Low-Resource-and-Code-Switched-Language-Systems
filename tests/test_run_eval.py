@@ -320,3 +320,98 @@ def test_report_still_prints_rows_recorded_before_ter_existed(tmp_path, capsys):
     ev.print_report(path)
     out = capsys.readouterr().out
     assert "M2 (pre-TER)" in out and "ter" in out
+
+
+# ------------------------------------------------- the do-nothing floor [298-74]
+#
+# A results table without an anchor is a ranking of nothing in particular. On
+# HinGE it is worse than that: the references are code-mixed and keep long English
+# spans, so returning the English source untouched scores well on chrF++. These
+# tests pin the anchors, and pin the fact itself, because a number that surprising
+# must not be allowed to quietly stop being true.
+
+HINGE_REFS = ROOT / "data" / "sft" / "hinge" / "test_references.jsonl"
+
+
+def _hinge():
+    if not HINGE_REFS.exists():
+        pytest.skip("HinGE references are not fetched in this checkout")
+    sets = ev.read_reference_sets(HINGE_REFS)
+    return ev.read_reference_sources(HINGE_REFS), sets
+
+
+def test_the_floor_is_the_english_source_scored_like_any_system():
+    sources = ["the cat sat", "it rained all day"]
+    sets = [["the cat baith gaya"], ["din bhar baarish hui"]]
+    a = ev.anchors(sources, sets)
+    assert a["floor"]["metrics"] == ev.score_all(sources, sets)
+    assert a["floor"]["n_lines"] == 2
+
+
+def test_a_single_reference_corpus_yields_no_human_ceiling():
+    """Reference #1 can only be judged against a second reference for the same
+    source. Where there is none, the ceiling is absent, not faked."""
+    a = ev.anchors(["a", "b"], [["x"], ["y"]])
+    assert "human_ceiling" not in a and "floor" in a
+
+
+def test_the_human_ceiling_is_held_out_not_scored_against_itself():
+    sources = ["the cat sat"] * 4
+    sets = [["billi baith gayi", "cat baith gayi"]] * 4
+    a = ev.anchors(sources, sets)
+    assert a["human_ceiling"]["metrics"]["chrf++"] < 99.0, (
+        "a ceiling of ~100 means reference #1 was scored against the set containing it")
+
+
+def test_on_hinge_doing_nothing_outscores_a_human_translator():
+    """The finding this whole anchor machinery exists to report.
+
+    Untouched English beats a human Hinglish translation by roughly 20 chrF++ on
+    HinGE's multi-reference sources. So chrF++ here ranks English retention, not
+    translation quality, and no system ranking may be read from it alone. If this
+    assertion ever fails the corpus, the references or the metric have changed,
+    and every chrF++ claim in the report has to be revisited -- which is exactly
+    the notification this test exists to give.
+    """
+    sources, sets = _hinge()
+    a = ev.anchors(sources, sets)
+    human = a["human_ceiling"]["metrics"]["chrf++"]
+    english = a["floor_on_ceiling_subset"]["metrics"]["chrf++"]
+    assert english > human + 10, (
+        f"English {english:.2f} vs human {human:.2f}: the inversion has changed; "
+        "re-read every chrF++ number in the report before trusting it")
+
+
+def test_on_hinge_the_committed_m2_run_is_below_the_floor():
+    hyp = ROOT / "results" / "m2.s42.test.txt"
+    if not hyp.exists():
+        pytest.skip("M2 outputs are not in this checkout")
+    sources, sets = _hinge()
+    m2 = ev.score_all(ev.read_lines(hyp), sets)["chrf++"]
+    floor = ev.anchors(sources, sets)["floor"]["metrics"]["chrf++"]
+    assert m2 < floor, "M2 has risen above the do-nothing floor -- update §6 and this test"
+
+
+def test_report_flags_a_system_below_the_floor(tmp_path, capsys):
+    row = {"system": "Copier", "n_seeds": 1, "cs_penalty": None,
+           "metrics": {k: {"mean": 10.0, "std": 0.0} for k in
+                       ("chrf++", "chrf++_norm", "bleu", "rouge_l", "wer", "ter")},
+           "anchors": {"floor": {"n_lines": 2,
+                                 "metrics": {"chrf++": 50.0, "chrf++_norm": 50.0,
+                                             "bleu": 1.0, "rouge_l": 0.1,
+                                             "wer": 0.1, "ter": 1.0}}}}
+    path = tmp_path / "results.jsonl"
+    path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    ev.print_report(path)
+    out = capsys.readouterr().out
+    assert "FLOOR" in out
+    assert "below floor" in out
+
+
+def test_report_without_anchors_says_the_table_cannot_be_ranked(tmp_path, capsys):
+    row = {"system": "Old row", "n_seeds": 3, "cs_penalty": None,
+           "metrics": {"chrf++": {"mean": 50.0, "std": 1.0}}}
+    path = tmp_path / "results.jsonl"
+    path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    ev.print_report(path)
+    assert "No anchors recorded" in capsys.readouterr().out

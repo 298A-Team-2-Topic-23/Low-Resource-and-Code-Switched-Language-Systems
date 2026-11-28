@@ -537,6 +537,49 @@ def read_reference_sets(path):
     return sets
 
 
+def read_reference_sources(path):
+    """The English source for each record of a --ref-jsonl file, in its order."""
+    sources = []
+    with open(path, encoding="utf-8") as fh:
+        for lineno, line in enumerate(fh, start=1):
+            line = line.strip()
+            if not line:
+                continue
+            obj = json.loads(line)
+            src = str(obj.get("english", "")).strip()
+            if not src:
+                sys.exit("{}:{}: no english source to anchor against".format(path, lineno))
+            sources.append(src)
+    return sources
+
+
+def anchors(sources, sets):
+    """Two reference points every results table needs, on the same metrics.
+
+    FLOOR is the English source submitted unchanged. HinGE's references keep long
+    English spans, so a system that copies its input already scores; a system
+    below this line is beaten by doing nothing, and a table that does not say so
+    invites the reader to rank systems by how much English they left alone.
+
+    CEILING is reference #1 scored against the OTHER references for the same
+    source -- what a human translator scores here. Scoring it against the set
+    that contains it would return 100 and measure nothing. It is computed on the
+    sources that have a second reference, so the floor is recomputed on that same
+    subset to make the pair comparable.
+    """
+    out = {"floor": {"n_lines": len(sets), "metrics": score_all(sources, sets)}}
+    multi = [i for i, s in enumerate(sets) if len(s) >= 2]
+    if len(multi) >= 2:
+        held = [sets[i][1:] for i in multi]
+        out["human_ceiling"] = {
+            "n_lines": len(multi),
+            "metrics": score_all([sets[i][0] for i in multi], held)}
+        out["floor_on_ceiling_subset"] = {
+            "n_lines": len(multi),
+            "metrics": score_all([sources[i] for i in multi], held)}
+    return out
+
+
 def read_lines(path):
     lines = [l.rstrip("\n") for l in Path(path).read_text(encoding="utf-8").splitlines()]
     if not lines:
@@ -573,6 +616,21 @@ def print_report(path):
     head = "| System | seeds | " + " | ".join(cols) + " | chrF++ 95% CI | CS penalty |"
     print("\n" + head)
     print("|" + "---|" * (len(cols) + 4))
+
+    # The anchors lead the table. They are not systems and are marked as such,
+    # but a system list without them is a ranking of English retention.
+    anc = next((r["anchors"] for r in rows if r.get("anchors")), None)
+    floor = None
+    if anc:
+        floor = anc["floor"]["metrics"].get("chrf++")
+        for key, name in (("floor", "_English source, untouched (FLOOR)_"),
+                          ("human_ceiling", "_a human translator (CEILING)_")):
+            if key not in anc:
+                continue
+            m = anc[key]["metrics"]
+            cells = [f"{m[c]:.3f}" if c in m else "—" for c in cols]
+            print(f"| {name} | — | " + " | ".join(cells) + " | — | — |")
+
     for r in rows:
         # Results recorded before a metric was added have no entry for it. Printing
         # an em dash keeps the old rows in the table instead of crashing the report.
@@ -580,7 +638,22 @@ def print_report(path):
                  if c in r["metrics"] else "—" for c in cols]
         ci = fmt_ci(r["metrics"]["chrf++"].get("ci95"))
         pen = f"{r['cs_penalty']:.3f}" if r.get("cs_penalty") is not None else "—"
-        print(f"| {r['system']} | {r['n_seeds']} | " + " | ".join(cells) + f" | {ci} | {pen} |")
+        name = r["system"]
+        if floor is not None and "chrf++" in r["metrics"] and r["metrics"]["chrf++"]["mean"] < floor:
+            name += " ⚠ below floor"
+        print(f"| {name} | {r['n_seeds']} | " + " | ".join(cells) + f" | {ci} | {pen} |")
+    if anc and "human_ceiling" in anc:
+        h = anc["human_ceiling"]["metrics"]["chrf++"]
+        e = anc.get("floor_on_ceiling_subset", {}).get("metrics", {}).get("chrf++")
+        if e is not None and e > h:
+            print(f"\n> On the {anc['human_ceiling']['n_lines']} multi-reference sources, "
+                  f"untouched English scores {e:.2f} chrF++ and a human translator {h:.2f}. "
+                  "On this corpus chrF++ ranks English retention, not translation quality: "
+                  "read the code-mixing metrics for the ranking, and chrF++ only against "
+                  "these anchors.")
+    elif floor is None:
+        print("\n> No anchors recorded. Score with --ref-jsonl so the do-nothing floor "
+              "is computed; a table without it cannot be read as a ranking.")
     print()
 
 
@@ -663,6 +736,9 @@ def main():
     refs = read_reference_sets(args.ref_jsonl) if args.ref_jsonl else read_lines(args.ref)
     stats, per_seed = score_files(args.hyp, refs)
 
+    # The anchors need the English sources, which only --ref-jsonl carries.
+    anchor_set = anchors(read_reference_sources(args.ref_jsonl), refs) if args.ref_jsonl else None
+
     metrics = {}
     for k in per_seed[0]:
         mean, std = agg([s[k] for s in per_seed])
@@ -696,9 +772,32 @@ def main():
         print(f"  {k:<14} {fmt(v['mean'], v['std'])}{ci}")
     if cs_penalty is not None:
         print(f"  {'CS penalty':<14} {cs_penalty:.3f}   (monolingual chrF++ − code-switched chrF++)")
+
     gap = metrics["chrf++_norm"]["mean"] - metrics["chrf++_fold"]["mean"]
     print(f"  {'spelling gap':<14} {gap:+.3f}   (normalised minus case/punctuation-folded chrF++: "
           f"error that is spelling, not meaning)")
+
+    if anchor_set:
+        f = anchor_set["floor"]["metrics"]["chrf++"]
+        print("-" * 46)
+        print(f"  {'FLOOR':<14} {f:.3f}   (the English source, submitted unchanged)")
+        d = metrics["chrf++"]["mean"] - f
+        print(f"  {'vs floor':<14} {d:+.3f}   " +
+              ("above the do-nothing baseline" if d >= 0 else
+               "BELOW IT: this system loses to returning the English"))
+        if "human_ceiling" in anchor_set:
+            h = anchor_set["human_ceiling"]["metrics"]["chrf++"]
+            e = anchor_set["floor_on_ceiling_subset"]["metrics"]["chrf++"]
+            n_sub = anchor_set["human_ceiling"]["n_lines"]
+            print(f"  {'CEILING':<14} {h:.3f}   (a human translator, {n_sub} multi-reference "
+                  f"sources; untouched English scores {e:.3f} on the same subset)")
+            if e > h:
+                print(f"  {'':14} => doing nothing beats a human by {e - h:.3f} chrF++ here, so "
+                      "this metric\n" + " " * 17 + "ranks English retention. Rank on the "
+                      "code-mixing metrics instead.")
+    elif args.ref_jsonl is None:
+        print("-" * 46)
+        print("  no FLOOR: --ref carries no English source. Use --ref-jsonl to anchor the score.")
 
     comparison = None
     if args.vs_hyp:
@@ -739,8 +838,9 @@ def main():
             "normalisation_coverage": coverage,
             "bootstrap": {"samples": args.bootstrap, "seed": args.bootstrap_seed},
             "comparison": comparison,
+            "anchors": anchor_set,
             "hyp_files": args.hyp,
-            "ref_file": args.ref,
+            "ref_file": args.ref or args.ref_jsonl,
         }
         with open(args.out, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(rec) + "\n")
