@@ -15,8 +15,6 @@ given tokenizer does with it.
 """
 
 import ast
-import importlib.util
-import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -35,13 +33,7 @@ def _parse_args_defaults():
 
 
 def _train_default():
-    spec = importlib.util.spec_from_file_location("train_qlora", ROOT / "models" / "train_qlora.py")
-    mod = importlib.util.module_from_spec(spec)
-    sys.path.insert(0, str(ROOT / "models"))
-    try:
-        spec.loader.exec_module(mod)
-    except ImportError:
-        return None
+    """train_qlora.py's --model default, read statically: importing it needs torch."""
     tree = ast.parse((ROOT / "models" / "train_qlora.py").read_text(encoding="utf-8"))
     for node in ast.walk(tree):
         if (isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "add_argument"
@@ -57,9 +49,7 @@ def test_the_default_backbone_is_the_one_every_recorded_run_used():
 
 def test_the_two_model_scripts_default_to_the_same_backbone():
     train = _train_default()
-    if train is None:
-        import pytest
-        pytest.skip("train_qlora.py could not be parsed for a --model default")
+    assert train is not None, "train_qlora.py has no --model default to compare against"
     assert train == _parse_args_defaults(), (
         "generate_zeroshot.py and train_qlora.py default to different backbones; a run "
         "that omits --model would frame M1 and M2 on different models")
