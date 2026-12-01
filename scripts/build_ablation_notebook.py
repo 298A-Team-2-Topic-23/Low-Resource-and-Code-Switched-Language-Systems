@@ -293,8 +293,18 @@ print("all seven arms are expressible on this commit")
 ''')
 
 code('''
-%pip -q install "transformers>=4.45" "peft>=0.13" "bitsandbytes>=0.44" accelerate \\
-               datasets sacrebleu sentencepiece
+# sentencepiece is >=0.2.1, not ==0.2.0, and the reason is worth recording: 0.2.0's
+# newest wheel is cp312. Colab has since moved to Python 3.13, so pip found no wheel,
+# fell back to building from source, and died for want of a C++ toolchain. 0.2.1
+# onwards ships cp39 through cp315.
+%pip install -q "transformers==4.57.6" "peft==0.17.1" "bitsandbytes>=0.47" "accelerate==1.10.1" "sentencepiece>=0.2.1" "sacrebleu==2.6.0" datasets protobuf matplotlib
+
+import transformers
+print("transformers", transformers.__version__)
+assert transformers.__version__.startswith("4."), (
+    f"transformers {transformers.__version__} is loaded but 4.x is required.\\n"
+    "Runtime -> Restart session, then run from the top. A pip install cannot replace a "
+    "module this session has already imported.")
 ''')
 
 code('''
@@ -549,9 +559,66 @@ def adapter_dir(arm, seed):
     return pathlib.Path(f"out/abl-{arm}-s{seed}")
 
 def hyp_path(arm, seed):
-    return pathlib.Path(f"out/abl.{arm}.s{seed}.txt")
+    """On Drive when mounted, so a dropped runtime keeps every finished generation and
+    generate_arm skips it on the next session."""
+    name = f"abl.{arm}.s{seed}.txt"
+    if PERSIST:
+        (PERSIST / "hyps").mkdir(parents=True, exist_ok=True)
+        return PERSIST / "hyps" / name
+    return pathlib.Path("out") / name
 
 import shutil
+
+# The evidence, as opposed to the adapters: small, irreplaceable, and written to the
+# clone in /content, which dies with the runtime. bank() mirrors each file to Drive as
+# soon as it is written; restore() brings a prior session's copies back into a fresh
+# clone, so the scoring and report cells see them.
+EVIDENCE = (("results", "ablation.jsonl"),
+            ("runs", "*m2-ablation*.json"),
+            ("out", "ablation_preregistration.json"),
+            ("out", "codemix_*.json"),
+            ("out/curves", "*.loss_curve.json"))
+
+def bank(path):
+    """Copy one evidence file to the same relative path under PERSIST."""
+    path = pathlib.Path(path)
+    if PERSIST and path.exists():
+        dest = PERSIST / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, dest)
+
+def bank_all():
+    for folder, pattern in EVIDENCE:
+        for f in pathlib.Path(folder).glob(pattern):
+            bank(f)
+
+def restore():
+    """Copy evidence banked by an earlier session back into this clone."""
+    if not PERSIST:
+        return 0
+    restored = 0
+    for folder, pattern in EVIDENCE:
+        for f in (PERSIST / folder).glob(pattern):
+            dest = pathlib.Path(folder) / f.name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(f, dest)
+            restored += 1
+    return restored
+
+def curve_path(arm, seed):
+    return pathlib.Path("out/curves") / f"{arm}.s{seed}.loss_curve.json"
+
+def save_curve(arm, seed):
+    """Keep loss_curve.json outside the adapter directory, which reclaim() deletes."""
+    for d in (persist_dir(arm, seed), adapter_dir(arm, seed)):
+        src = d / "loss_curve.json"
+        if src.exists():
+            dest = curve_path(arm, seed)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dest)
+            bank(dest)
+            return dest
+    return None
 
 def persist_dir(arm, seed):
     """Where training actually writes. On Drive when mounted, so a killed runtime
@@ -567,6 +634,7 @@ def train_arm(arm, seed):
         if target != local:
             shutil.copytree(target, local, dirs_exist_ok=True)
         print(f"{arm} s{seed}: finished adapter already in {target}, skipping")
+        save_curve(arm, seed)
         return local
 
     ckpts = sorted(target.glob("checkpoint-*"),
@@ -598,6 +666,8 @@ def train_arm(arm, seed):
     if target != local:
         shutil.copytree(target, local, dirs_exist_ok=True)
     print(f"{arm} s{seed} trained in {(time.time() - t0) / 60:.1f} min -> {target}")
+    save_curve(arm, seed)
+    bank_all()          # the run record under runs/ was written by train_qlora.py
     return local
 
 def reclaim(arm, seed):
@@ -613,10 +683,11 @@ def reclaim(arm, seed):
     if not (h.exists() and len(h.read_text(encoding="utf-8").splitlines()) == len(SOURCES)):
         print(f"{arm} s{seed}: generations incomplete, keeping the adapter")
         return
+    save_curve(arm, seed)      # loss_curve.json lives inside the directory removed below
     for d in (persist_dir(arm, seed), adapter_dir(arm, seed)):
         if d.exists():
             shutil.rmtree(d, ignore_errors=True)
-    print(f"{arm} s{seed}: adapter reclaimed, generations kept")
+    print(f"{arm} s{seed}: adapter reclaimed, generations and loss curve kept")
 
 def generate_arm(arm, seed):
     """Greedy generation for one arm, identical decoding for every arm."""
@@ -653,6 +724,7 @@ def score_arm(arm, seeds, vs="reference"):
         cmd += ["--vs-hyp", *[str(hyp_path(vs, s)) for s in seeds],
                 "--vs-system", f"ablation:{vs}"]
     assert sh(cmd) == 0, f"scoring failed for {arm}"
+    bank("results/ablation.jsonl")
     rows = [json.loads(l) for l in open("results/ablation.jsonl", encoding="utf-8")
             if l.strip()]
     return [r for r in rows if r["system"] == f"ablation:{arm}"][-1]
@@ -668,7 +740,11 @@ def codemix_arm(arm, seeds):
         specs += ["--hyp", f"{arm}_s{s}={hyp_path(arm, s)}"]
     assert sh([sys.executable, "scripts/score_codemixing.py",
                "--sources", REFS_JSONL, *specs, "--out", out]) == 0
+    bank(out)
     return json.load(open(out))
+
+print(f"restored {restore()} evidence files from an earlier session" if PERSIST else
+      "no Drive: nothing to restore, and nothing will survive the runtime")
 ''')
 
 # =============================================================== 7. stage 1
@@ -932,7 +1008,7 @@ code('''
 fig, ax = plt.subplots(figsize=(9, 5), dpi=150)
 drawn = 0
 for arm in ARMS:
-    p = adapter_dir(arm, STAGE1_SEED) / "loss_curve.json"
+    p = curve_path(arm, STAGE1_SEED)
     if not p.exists():
         print(f"{arm}: no loss_curve.json")
         continue
@@ -962,7 +1038,7 @@ code('''
 print(f"{'arm':<12}{'best val':>10}{'last val':>10}{'at step':>9}   reading")
 print("-" * 62)
 for arm in ARMS:
-    p = adapter_dir(arm, STAGE1_SEED) / "loss_curve.json"
+    p = curve_path(arm, STAGE1_SEED)
     if not p.exists():
         continue
     ev = [(e["step"], e["eval_loss"])
@@ -1137,7 +1213,8 @@ if PERSIST:
                             ("reports", "ablation_m2.*"),
                             ("reports/figures", "fig_ablation_*.png"),
                             ("results", "ablation.jsonl"),
-                            ("runs", "*m2-ablation*.json")):
+                            ("runs", "*m2-ablation*.json"),
+                            ("out/curves", "*.loss_curve.json")):
         dest = PERSIST / "deliverable" / folder
         dest.mkdir(parents=True, exist_ok=True)
         for f in pathlib.Path(folder).glob(pattern):
