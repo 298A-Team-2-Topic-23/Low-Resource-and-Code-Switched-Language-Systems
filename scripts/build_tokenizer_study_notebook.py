@@ -265,10 +265,31 @@ DECISION_RULES = {
     "refutes_H2":   "rho >= 0 (higher burden does not cost quality)",
     "inconclusive": "n < 4, or |rho| < 0.6 - a weak link is reported as weak",
   },
+  "H2_prime": {
+    "amended": "2026-12-01",
+    "metric": "chrf++_hi",
+    "claim": ("Pretraining exposure, not tokenizer burden, is the first-order predictor of "
+              "zero-shot produced-Hindi quality across backbones."),
+    "test":  ("Spearman rho of per-byte NLL, and of spelling_variant_burden, each against "
+              "zero-shot chrf++_hi over the same backbones"),
+    "supports_H2_prime": "rho(NLL, chrf++_hi) <= -0.6 AND rho(burden, chrf++_hi) > -0.6, with n >= 4",
+    "refutes_H2_prime":  "rho(burden, chrf++_hi) <= -0.6 AND rho(NLL, chrf++_hi) > -0.6, with n >= 4",
+    "inconclusive": "n < 4, both predictors clear -0.6, or neither does - reported as such",
+    "not_judged_if": ("the chrf++_hi validity rule (CEILING > SHUFFLE, PRIMARY_METRIC in "
+                      "evaluation/run_eval.py) is REJECTED on this corpus"),
+    "motivation": ("The first run of this notebook (2026-12-01) was re-scored post hoc on "
+                   "chrf++_hi after that metric replaced raw chrF++ as the primary: "
+                   "rho(burden, chrf++_hi) = +0.8 and rho(NLL, chrf++_hi) = -1.0 over four "
+                   "backbones, the reverse of H2 on raw chrF++. That re-analysis was computed "
+                   "after the metric was chosen. It is the reason this rule exists, not "
+                   "evidence for it; this rule is judged on a fresh run."),
+  },
   "notes": [
     "n is small by construction. A correlation over 4-6 points is suggestive, not conclusive,",
     "and is reported that way whatever its sign.",
     "hi_roman is a 30-line fixture; H1 is judged on hi_deva, which is corpus-grade.",
+    "H2 stays on raw chrF++ exactly as first registered and is reported beside H2_prime as",
+    "the superseded primary's verdict. Neither is re-judged on the other's metric.",
   ],
 }
 pathlib.Path("out").mkdir(exist_ok=True)
@@ -828,7 +849,8 @@ spelling" from "wrong meaning".
 
 | Metric | What it isolates | Direction |
 |---|---|---|
-| **chrF++** | character n-gram overlap, primary | higher |
+| **chrF++_hi** | chrF++ over what was *produced*: tokens retained from the English source are masked from hypothesis and references. **Primary since 2026-12-01** (`reports/metric_registration_2026-12-01.md`); untouched English scores 0 by construction | higher |
+| **chrF++** | character n-gram overlap, the primary until 2026-12-01; H2 is judged on it as registered | higher |
 | chrF++ normalised | the same with spelling variants collapsed | higher |
 | **spelling gap** = normalised − raw | **how much of the error is orthographic, not semantic** | lower is better |
 | BLEU | exact word match; understates here by design | higher |
@@ -864,6 +886,9 @@ _chrf, _bleu, _ter = CHRF(word_order=2), BLEU(), TER()
 
 sys.path.insert(0, str(pathlib.Path("evaluation").resolve()))
 import run_eval                                     # the project's committed harness
+assert hasattr(run_eval, "hi_stats") and run_eval.PRIMARY_METRIC["metric"] == "chrf++_hi", (
+    "this checkout's evaluation/run_eval.py predates the 2026-12-01 metric registration; "
+    "H2' cannot be judged on it. Pull main.")
 from lrcs.analysis.codemixing import cmi, spf, m_index, LANG_TAGS
 from lrcs.data.clean import hindi_markers, tag_tokens
 from lrcs.lexicon import load_variant_groups
@@ -899,6 +924,14 @@ def score_system(hyps, sources, sets=None):
     norm_s = [[run_eval.normalise(r) for r in s] for s in ref_sets]
     out["chrf++_norm"] = _chrf.corpus_score(norm_h, ref_streams(norm_s)).score
     out["spelling_gap"] = out["chrf++_norm"] - out["chrf++"]
+    # The primary, from the harness itself: retained English masked against each
+    # pair's source, then chrF++ on what is left. Not re-implemented here, so the
+    # number is the one every --ref-jsonl scoring run in the repository reports.
+    out["chrf++_hi"] = run_eval.score_from_stats(
+        "chrf++_hi", run_eval.hi_stats(hyps, sources, ref_sets))
+    out["chrf++_hi_norm"] = run_eval.score_from_stats(
+        "chrf++_hi", run_eval.hi_stats(hyps, sources, ref_sets, normalised=True))
+    out["spelling_gap_hi"] = out["chrf++_hi_norm"] - out["chrf++_hi"]
     # code-mixing: is it switching like a person?
     tagged = [[t for _, t in tag_tokens(h, s, MARKERS)] for h, s in zip(hyps, sources)]
     out["cmi"] = st.mean([cmi(t) for t in tagged])
@@ -939,12 +972,38 @@ FLOOR = ANCHORS["English source (FLOOR)"][0]["chrf++"]
 CEIL_H = ANCHORS["human translator (CEILING)"][0]["chrf++"]
 CEIL_E = ANCHORS["English source, same subset"][0]["chrf++"]
 
+# The harness's own anchors, on every metric, including the primary's SHUFFLE --
+# a human translating the wrong sentence -- and the validity verdict registered
+# with chrF++_hi: CEILING must beat SHUFFLE or the metric is rejected on this
+# corpus and nothing is ranked on it. Computed by evaluation/run_eval.py so it is
+# the same verdict every scoring run prints.
+HARNESS_ANCHORS = run_eval.anchors(SOURCES_RUN, REF_SETS)
+VALIDITY = HARNESS_ANCHORS.get("validity")
+FLOOR_HI = HARNESS_ANCHORS["floor"]["metrics"]["chrf++_hi"]
+CEIL_HI = VALIDITY["ceiling"] if VALIDITY else float("nan")
+SHUF_HI = VALIDITY["shuffle"] if VALIDITY else float("nan")
+SHUF_RAW = HARNESS_ANCHORS["shuffle"]["metrics"]["chrf++"] if VALIDITY else float("nan")
+
 print("anchors, computed on the same scorer:")
-hdr = f"  {'anchor':<28}{'n':>5}{'chrF++':>9}{'BLEU':>8}{'TER':>8}{'CMI':>8}{'SPF':>8}"
+hdr = f"  {'anchor':<28}{'n':>5}{'chrF++_hi':>11}{'chrF++':>9}{'BLEU':>8}{'TER':>8}{'CMI':>8}{'SPF':>8}"
 print(hdr); print("  " + "-" * (len(hdr) - 2))
 for name, (s, n) in ANCHORS.items():
-    print(f"  {name:<28}{n:>5}{s['chrf++']:>9.2f}{s['bleu']:>8.2f}{s['ter']:>8.2f}"
-          f"{s['cmi']:>8.2f}{s['spf']:>8.4f}")
+    print(f"  {name:<28}{n:>5}{s['chrf++_hi']:>11.2f}{s['chrf++']:>9.2f}{s['bleu']:>8.2f}"
+          f"{s['ter']:>8.2f}{s['cmi']:>8.2f}{s['spf']:>8.4f}")
+if VALIDITY:
+    print(f"  {'wrong sentence (SHUFFLE)':<28}{len(MULTI):>5}{SHUF_HI:>11.2f}{SHUF_RAW:>9.2f}")
+
+print(f"\\nchrF++_hi (primary): floor {FLOOR_HI:.2f} by construction, human ceiling "
+      f"{CEIL_HI:.2f}, shuffle {SHUF_HI:.2f}")
+if VALIDITY is None:
+    print("=> no multi-reference subset: the validity rule cannot be applied here.")
+elif VALIDITY["accepted"]:
+    print(f"=> validity ACCEPTED: the ceiling beats the shuffle by {CEIL_HI - SHUF_HI:.2f}; "
+          "the primary separates content from Hindi-ness on this corpus.")
+else:
+    print("=> validity REJECTED: a human translating the right sentence does not beat one\\n"
+          "   translating the wrong one. chrF++_hi measures Hindi-ness here, not content.\\n"
+          "   H2' is NOT JUDGED below, and no backbone is ranked on the primary.")
 
 gap = CEIL_E - CEIL_H
 print(f"\\nchrF++ floor = {FLOOR:.2f} on all {len(REF_SETS)} sources.")
@@ -986,26 +1045,42 @@ for label, info in MODEL_RESULTS.items():
 FLOOR_ROW = dict(ANCHORS["English source (FLOOR)"][0])
 FLOOR_ROW.update(per_byte_nll=float("nan"), burden=float("nan"),
                  hinglish_fertility=float("nan"), copy_rate=1.0, vs_floor=0.0)
+# The shuffle is not a system and was not scored by score_system (its references
+# belong to a different source), so only the two chrF++ columns are filled.
+SHUF_ROW = {c: float("nan") for c in FLOOR_ROW}
+SHUF_ROW.update({"chrf++": SHUF_RAW, "chrf++_hi": SHUF_HI})
 
-cols = ["chrf++", "vs_floor", "copy_rate", "bleu", "ter", "cmi", "spf",
-        "spelling_gap", "per_byte_nll", "burden"]
+# Sorted on the primary. Raw chrF++ stays in the table with its floor so the
+# reader can see the two orderings disagree, which on this corpus they do.
+cols = ["chrf++_hi", "chrf++", "vs_floor", "copy_rate", "bleu", "ter", "cmi", "spf",
+        "spelling_gap_hi", "per_byte_nll", "burden"]
 hdr = f"{'system':<16}" + "".join(f"{c:>13}" for c in cols)
 print(hdr); print("-" * len(hdr))
-for label, s in sorted(list(SCORES.items()) + [("** FLOOR **", FLOOR_ROW)],
-                       key=lambda kv: -kv[1]["chrf++"]):
+rows_all = list(SCORES.items()) + [("** FLOOR **", FLOOR_ROW)]
+if VALIDITY:
+    rows_all.append(("** SHUFFLE **", SHUF_ROW))
+for label, s in sorted(rows_all, key=lambda kv: -kv[1]["chrf++_hi"]):
     print(f"{label:<16}" + "".join(f"{s[c]:>13.3f}" for c in cols))
 
 below = [l for l, s in SCORES.items() if s["vs_floor"] < 0]
-print(f"\\n{len(below)} of {len(SCORES)} backbones score below the do-nothing floor"
+print(f"\\n{len(below)} of {len(SCORES)} backbones score below the do-nothing floor on raw chrF++"
       + (": " + ", ".join(below) if below else ""))
-print(f"human translator on this metric: {CEIL_H:.2f} chrF++  "
+print(f"human translator on raw chrF++: {CEIL_H:.2f}  "
       f"(untouched English on the same subset: {CEIL_E:.2f})")
+if VALIDITY:
+    under = [l for l, s in SCORES.items() if s["chrf++_hi"] < SHUF_HI]
+    print(f"on chrF++_hi: human {CEIL_HI:.2f}, shuffle {SHUF_HI:.2f}; "
+          f"{len(under)} of {len(SCORES)} backbones below the shuffle"
+          + (": " + ", ".join(under) if under else ""))
 
 pathlib.Path("out/scores.json").write_text(json.dumps(
     {"systems": SCORES,
      "anchors": {k: {"scores": v[0], "n_sources": v[1]} for k, v in ANCHORS.items()},
+     "harness_anchors": HARNESS_ANCHORS, "validity": VALIDITY,
      "floor_chrf": FLOOR, "human_ceiling_chrf": CEIL_H,
-     "english_on_ceiling_subset_chrf": CEIL_E}, indent=2), encoding="utf-8")
+     "english_on_ceiling_subset_chrf": CEIL_E,
+     "floor_chrf_hi": FLOOR_HI, "human_ceiling_chrf_hi": CEIL_HI, "shuffle_chrf_hi": SHUF_HI},
+    indent=2), encoding="utf-8")
 ''')
 
 # ------------------------------------------------------- 9. H2 verdict
@@ -1098,6 +1173,77 @@ if n >= 3:
         indent=2), encoding="utf-8")
 else:
     print(f"Only {n} backbones scored - too few for a correlation. Reported as not tested.")
+''')
+
+# ------------------------------------------------------- 9b. H2' verdict
+
+md("""
+## 9b · H2′ — which predictor, on the primary?
+
+Registered in section 4 beside H1 and H2, on chrF++_hi. Two predictors measured in this
+same session — spelling-variant burden from Part A and per-byte NLL from Part B — against
+the quality of what each backbone *produced*. The rule names which of the two has to clear
+−0.6 and which has to miss it. Both clearing, or neither, is inconclusive and is reported
+as such. If the validity cell above rejected the metric, this cell judges nothing.
+
+H2 above is **not** re-judged here. It stays on raw chrF++ exactly as first registered.
+""")
+
+code('''
+# H2' -- the registered rule in section 4, applied as written. Same spearman(),
+# same bootstrap over backbones, same seed as H2 so the two intervals are comparable.
+y_hi = [SCORES[l]["chrf++_hi"] for l in labels]
+nll  = [SCORES[l]["per_byte_nll"] for l in labels]
+
+def boot_ci(xs, ys, seed=12345, samples=2000):
+    rng = random.Random(seed)
+    out = []
+    for _ in range(samples):
+        idx = [rng.randrange(len(xs)) for _ in range(len(xs))]
+        if len(set(idx)) > 2:
+            out.append(spearman([xs[i] for i in idx], [ys[i] for i in idx]))
+    out.sort()
+    return [out[int(0.025 * len(out))], out[int(0.975 * len(out))]] if out else [float("nan")] * 2
+
+NAN = float("nan")
+if not VALIDITY or not VALIDITY["accepted"]:
+    v2 = ("NOT JUDGED: chrf++_hi is rejected by its validity rule on this corpus "
+          "(or has no multi-reference subset to apply it to).")
+    rho_b = rho_n = NAN; ci_b = ci_n = [NAN, NAN]
+    print(v2)
+elif n >= 3:
+    rho_b, rho_n = spearman(x, y_hi), spearman(nll, y_hi)
+    ci_b, ci_n = boot_ci(x, y_hi), boot_ci(nll, y_hi)
+    print(f"n = {n} backbones, on chrF++_hi (validity ACCEPTED: ceiling {CEIL_HI:.2f} "
+          f"vs shuffle {SHUF_HI:.2f})")
+    print(f"Spearman rho(burden,       chrF++_hi) = {rho_b:+.3f}   95% CI [{ci_b[0]:+.3f}, {ci_b[1]:+.3f}]")
+    print(f"Spearman rho(per-byte NLL, chrF++_hi) = {rho_n:+.3f}   95% CI [{ci_n[0]:+.3f}, {ci_n[1]:+.3f}]")
+    if n >= 4 and rho_n <= -0.6 and rho_b > -0.6:
+        v2 = ("SUPPORTS H2': the backbone that models Hinglish text best produces the best "
+              "Hindi; burden does not predict it. Pretraining exposure is first-order.")
+    elif n >= 4 and rho_b <= -0.6 and rho_n > -0.6:
+        v2 = ("REFUTES H2': burden predicts produced-Hindi quality and model fit does not. "
+              "Tokenization is first-order after all.")
+    else:
+        v2 = (f"INCONCLUSIVE under the pre-registered rule (n={n}, rho_burden={rho_b:+.3f}, "
+              f"rho_nll={rho_n:+.3f}): both predictors clear -0.6, or neither, or n < 4.")
+    print("\\n" + "=" * 78); print(v2); print("=" * 78)
+    print("\\nn is small by construction. Read this as a direction, not a coefficient.")
+else:
+    v2 = f"NOT TESTED: only {n} backbones scored."
+    rho_b = rho_n = NAN; ci_b = ci_n = [NAN, NAN]
+    print(v2)
+
+pathlib.Path("out/h2_prime_correlation.json").write_text(json.dumps(
+    {"metric": "chrf++_hi", "n": n, "labels": labels,
+     "validity": VALIDITY,
+     "rho_burden_chrf_hi": rho_b, "ci95_burden": ci_b,
+     "rho_nll_chrf_hi": rho_n, "ci95_nll": ci_n,
+     "verdict": v2,
+     "rule": DECISION_RULES["H2_prime"],
+     "h2_on_raw_chrf_unchanged": {"rho_burden_chrf": rho if n >= 3 else NAN,
+                                  "note": "H2's verdict is in out/h2_correlation.json, as registered"}},
+    indent=2), encoding="utf-8")
 ''')
 
 # ----------------------------------------------------------- 10. figures
@@ -1238,8 +1384,15 @@ Read the two verdict cells, not the prettiest number.
   decision and the other is a research problem — and the project is about the second.
 - **H2** says whether that research problem actually costs quality. With n of 4–6 it is a
   direction, not a coefficient, and the bootstrap interval is there to keep you honest about it.
+  It is judged on raw chrF++, as first registered — and on this corpus raw chrF++ ranks English
+  retention, which the anchor cell will have shown. Read it as what it is.
+- **H2′** asks the same question on the primary, chrF++_hi, with two predictors in competition:
+  does the quality of the Hindi a backbone *produces* follow how costly its tokenizer finds
+  Hindi spellings, or how well it already models Hinglish text? The first is tokenization; the
+  second is pretraining exposure. That is the root-cause question, and the rule says in advance
+  which answer counts as which.
 
-If either comes out against the hypothesis, that is the result. The rules were written to disk
+If any of them comes out against the hypothesis, that is the result. The rules were written to disk
 before the numbers existed, so there is nothing to argue with.
 """)
 

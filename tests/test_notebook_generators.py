@@ -387,3 +387,30 @@ def test_the_ablation_promotes_on_the_registered_primary_at_the_rules_floor():
     p1 = next(i for i, s in enumerate(sources) if 'P1 = "SUPPORTED"' in s)
     assert prereg < first_train < verdict_thr < min(first_verdict, p1)
     assert "metric_validity" in _ablation_source(), "the report must carry the validity verdict"
+
+
+def test_h2_prime_is_registered_with_the_other_rules_before_any_model_loads():
+    """2026-12-01: H2' is judged on chrf++_hi with two predictors in competition. It has
+    to be written to disk in the same cell as H1 and H2, before Part B loads a model;
+    its verdict cell has to come after H2's; and H2 itself must be untouched -- still on
+    raw chrF++, still the first-registered rule -- so the two can be read side by side."""
+    nb = _tokenizer_study()
+    sources = ["".join(c["source"]) for c in nb["cells"]]
+    rules = next(i for i, s in enumerate(sources)
+                 if "decision_rules.json" in s and "write_text" in s)
+    assert '"H2_prime"' in sources[rules] and '"metric": "chrf++_hi"' in sources[rules]
+    assert '"H2"' in sources[rules] and '"H1"' in sources[rules]
+    first_load = next(i for i, s in enumerate(sources) if "AutoModelForCausalLM.from_pretrained" in s)
+    h2 = next(i for i, s in enumerate(sources) if "rho_burden_chrf" in s and "h2_correlation.json" in s)
+    h2p = next(i for i, s in enumerate(sources) if "h2_prime_correlation.json" in s)
+    assert rules < first_load < h2 < h2p
+    # H2 unchanged: raw chrF++ as the dependent variable, the first-registered rule, no primary.
+    assert 'y = [SCORES[l]["chrf++"] for l in labels]' in sources[h2]
+    assert "if n >= 4 and rho <= -0.6:" in sources[h2]
+    assert "chrf++_hi" not in sources[h2]
+    # The primary and its validity come from the harness, not from code copied into the notebook.
+    scoring = next(i for i, s in enumerate(sources) if "def score_system" in s)
+    assert "run_eval.hi_stats(" in sources[scoring] and "run_eval.anchors(" in sources[scoring]
+    assert scoring < h2p
+    # H2' judges nothing when the metric is rejected.
+    assert 'not VALIDITY["accepted"]' in sources[h2p] and "NOT JUDGED" in sources[h2p]
