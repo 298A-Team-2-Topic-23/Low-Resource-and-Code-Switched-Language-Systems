@@ -90,6 +90,16 @@ in `reports/metric_registration_2026-12-01.md` and computed by the same harness.
 arm here is promoted and judged on it; raw chrF++ is still in every table, beside its
 floor, so the old numbers can be read against the new.
 
+Scored on chrF++_hi the same day (`results/results.jsonl`): the metric's validity rule
+accepts it on HinGE (CEILING 24.31 against a SHUFFLE of 9.42); Llama-3.1-8B zero-shot
+22.21, Qwen2.5-7B zero-shot 13.32, and the one M2 generation file in the repository --
+run A, the MLX it500 short run -- **8.15, below the shuffle**: it retains 76% of the
+English and decorates it with Hindi function words. The three-epoch reference recipe has
+never been scored on the primary, because its generations were not kept. **The reference
+arm's stage-1 score is the first measurement of where this recipe stands on the metric it
+is now judged by**, and the epochs curve is the first controlled test of whether the raw
+chrF++ drop from run A to run B was the retention artefact.
+
 The recipe has at least six choices in it, each of which was defended in §4.1 by argument
 rather than by measurement:
 
@@ -517,6 +527,9 @@ PREREG = {{
                                                "human_cmi": {HUMAN_CMI},
                                                "raw_chrf_016ep": 57.808,
                                                "raw_chrf_3ep": {M2_CHRF_MEAN},
+                                               "chrf_hi_016ep_runA": 8.147,
+                                               "chrf_hi_shuffle_anchor": 9.416,
+                                               "chrf_hi_3ep": None,
                                                "caveat": "those two runs differed in "
                                                          "framework and quantisation too"}},
         }},

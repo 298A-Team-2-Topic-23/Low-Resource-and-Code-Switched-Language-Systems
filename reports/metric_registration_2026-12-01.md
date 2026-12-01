@@ -103,11 +103,9 @@ registration** and will be reported whichever way it falls.
 - **Not changed:** the tokenizer study's H1 and H2 verdicts stand as computed
   on chrF++, and are not re-judged. H2 will be re-analysed on chrF++_hi as an
   explicitly post-hoc, exploratory re-analysis, labelled as such.
-- **Not yet done:** re-scoring `results/m1.test.txt` and
-  `results/m2.s42.test.txt` under chrF++_hi, and the first HinGE validity
-  verdict. Both need `data/sft/hinge/test_references.jsonl`, which is built by
-  `scripts/fetch_data.py --only hinge` then the pipeline, and is not in this
-  checkout. They are CPU work.
+- **Done the same day, after this record was committed:** the HinGE validity
+  verdict and the re-scoring of every hypothesis file in the repository. The
+  outcome is in the section below, which was written after the numbers.
 
 ## Departure, recorded
 
@@ -118,3 +116,60 @@ numbers are not deleted; they are reported beside the new ones with their
 floor. If chrF++_hi is rejected by its own validity rule on HinGE, that is
 reported too, and the project goes back to ranking on code-mixing distance to
 the human references until a metric that passes is registered.
+
+## Outcome on HinGE — written after the numbers, 2026-12-01
+
+`data/sft/hinge/test_references.jsonl` rebuilt from the pinned HinGE release
+(sha256-verified) at seed 42: the same 197 sources, in the same order, as the
+tokenizer study; 194 of them multi-reference. Every raw chrF++ figure the study
+reported reproduces to three decimals, so the two runs are on one denominator.
+
+**Validity: ACCEPTED.** CEILING 24.31 vs SHUFFLE 9.42 on chrF++_hi. A human
+translating the right sentence beats a human translating the wrong one by 15
+points; the metric separates content from Hindi-ness. Coverage 197 of 197.
+
+| system | chrF++_hi | 95% CI | raw chrF++ | produced tokens / output | share of tokens retained from the source |
+|---|---:|---|---:|---:|---:|
+| **a human translator (CEILING, n=194)** | **24.31** | | 33.90 | 7.1 | 0.49 |
+| Llama-3.1-8B zero-shot | 22.21 | [20.94, 23.54] | 33.68 | 12.1 | 0.23 |
+| Qwen2.5-7B zero-shot (study) | 13.32 | [11.87, 14.71] | 46.70 | 8.0 | 0.48 |
+| M1 zero-shot Qwen2.5-7B-4bit (MLX, 2026-11-10) | 12.91 | [11.22, 14.64] | 43.27 | 8.4 | 0.45 |
+| Gemma-2-9B zero-shot | 9.83 | [7.83, 11.84] | 53.87 | 3.1 | 0.71 |
+| **a human translation of the wrong sentence (SHUFFLE)** | **9.42** | | 11.00 | | |
+| M2 LoRA it500 seed42 — run A of `reports/m1_m2_comparison.md` | 8.15 | [6.63, 9.80] | 57.81 | 2.9 | 0.76 |
+| BLOOMZ-7b1 zero-shot | 6.76 | [5.97, 7.48] | 34.12 | 8.6 | 0.43 |
+| English source, untouched (FLOOR) | 0.00 | | 62.15 | 0.0 | 1.00 |
+
+Three things the table says that the raw column could not.
+
+1. **The ranking inverts.** Raw chrF++ put Gemma first and Llama last; on
+   what was actually produced, Llama is within two points of a human and
+   Gemma is at the shuffle. Gemma produces 3.1 Hindi tokens per sentence and
+   retains 71% of the English; Llama produces 12.1 and retains 23%.
+2. **The one M2 generation file in the repository is below the shuffle.**
+   `results/m2.s42.test.txt` is run A of the comparison report — the MLX it500
+   short run, raw 57.81 — not the three-epoch recipe (raw 51.68 over three
+   seeds). It retains 76% of the English, produces 2.9 tokens per sentence
+   against the human 7.1, and only 4% of its tokens are Hindi content words
+   (`unk`) against the human 25%: it decorates copied English with `koi ke hai
+   ki`. Raw chrF++ paid 57.81 for that. The three-epoch recipe's generations
+   were not kept, so **the project's reported model has never been scored on
+   the metric it is now judged by**. The ablation's reference arm will be the
+   first measurement, and its epochs curve (P1) the first controlled test of
+   whether the raw drop from run A to run B was the retention artefact.
+3. **The direction of H2 reverses, post hoc.** Across the four study
+   backbones, Spearman ρ(spelling-variant burden, chrF++_hi) = **+0.8** where
+   the registered test on raw chrF++ gave −0.8; and ρ(per-byte NLL, chrF++_hi)
+   = **−1.0** where raw gave +0.4. On produced material, the backbone that
+   models Hinglish text best (lowest per-byte NLL) translates into it best,
+   and tokenizer burden does not predict quality in the direction H2 claimed.
+   This is n = 4, computed after the metric was chosen, and is reported as an
+   exploratory re-analysis, not a verdict. The registered H2 verdict on raw
+   chrF++ stands as computed. If the next study pre-registers the test on
+   chrF++_hi, the hypothesis to write down is that **pretraining exposure,
+   not tokenization, is the first-order cause** of zero-shot quality here —
+   which is the question the professor asked.
+
+Every row is in `results/results.jsonl` with its anchors, bootstrap and the
+hypothesis file it was scored from; `python evaluation/run_eval.py --report
+results/results.jsonl` prints the table with the verdict line.
