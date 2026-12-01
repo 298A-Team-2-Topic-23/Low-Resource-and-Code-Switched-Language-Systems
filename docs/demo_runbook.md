@@ -194,6 +194,8 @@ Naming a limitation yourself is worth more here than claiming a clean win.
 | 7 Baseline reproduction | Not reproduced — and the template allows "what you tried, with evidence". The MixMT test set was never released; CMU DoG replaces the surface |
 | 8 Next, risks, asks | M3 and M4; the ask is a confirmed GPU allocation; the risk is Control A costing 36 hours rather than 20 |
 
+*Post-submission note, 2026-12-01.* The chrF++ figures quoted above are raw chrF++, whose do-nothing floor on the HinGE test set is 62.15 (the untouched English source); a human translator scores 33.90, so raw chrF++ ranks English retention as much as quality. On the primary metric registered that day, chrF++_hi, the MLX it500 M2 (raw 57.808) scores 8.15, below the shuffle anchor of 9.42; the three-epoch M2 (raw 51.683) has not been scored on it, because its generations were not kept, and the M2 ablation's reference arm will be that measurement. The text above is the submitted record and is unchanged. See [`metric_registration_2026-12-01.md`](../reports/metric_registration_2026-12-01.md).
+
 ### Slide 8 — spoken script, 136 words, ~58 seconds
 
 Read as written. Say numbers as words: "one-point-four", not "1.395" — spoken decimals sound

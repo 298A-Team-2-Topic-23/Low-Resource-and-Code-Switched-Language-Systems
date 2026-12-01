@@ -1,5 +1,17 @@
 # M1 against M2, on real data
 
+> **Addendum, 2026-12-01.** Every chrF++ figure in this report is **raw chrF++**, whose
+> do-nothing floor on this test set is **62.15**: the English source submitted unchanged
+> scores 62.15, a human translator 33.90. The +11.017 headline and the 57.808 → 51.683 drop
+> between run A and run B are therefore retention effects as much as quality effects. Run A,
+> re-scored on the primary metric registered that day (chrF++_hi), scores **8.15, below the
+> shuffle anchor of 9.42**. The mechanism claim in section 2 (run A writes an English frame
+> with Hindi function words inserted) is exactly what the primary measures, and the primary
+> confirms it; the ranking claim is not confirmed. The three-epoch run B has not been scored
+> on the primary, because its generations were not kept; the M2 ablation's reference arm
+> will be that measurement. The report below is unchanged. Record:
+> [`metric_registration_2026-12-01.md`](metric_registration_2026-12-01.md).
+
 Two independent runs of the same comparison. The second one overturned the first one's most
 interesting finding, and this document keeps both, because the disagreement is the result.
 
