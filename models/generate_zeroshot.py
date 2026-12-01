@@ -14,12 +14,19 @@ Usage
 -----
   # 0-shot
   python models/generate_zeroshot.py --src data/test.en.txt --out out/m1.0shot.txt \
-      --model Qwen/Qwen3-8B --shots 0 --seed 42
+      --model Qwen/Qwen2.5-7B-Instruct --shots 0 --seed 42
 
   # 5-shot, examples drawn from the TRAIN split only
   python models/generate_zeroshot.py --src data/test.en.txt --out out/m1.5shot.txt \
-      --model Qwen/Qwen3-8B --shots 5 \
+      --model Qwen/Qwen2.5-7B-Instruct --shots 5 \
       --examples data/splits/train.tsv --seed 42
+
+The default backbone is Qwen/Qwen2.5-7B-Instruct: the one every recorded M1 and M2
+run used, and the one models/train_qlora.py defaults to, so a run that omits --model
+lands on the same backbone in both scripts. Qwen/Qwen3-8B stays usable as the
+section 1.4 robustness check; it reasons by default, so the chat template is always
+called with enable_thinking=False, which Qwen3's template honours and every other
+template ignores.
 
   # smoke test on 10 sentences before committing a GPU to the full set
   python models/generate_zeroshot.py --src data/test.en.txt --out /tmp/x.txt --limit 10
@@ -108,7 +115,9 @@ def main():
     )
     ap.add_argument("--src", required=True, help="English source, one sentence per line")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--model", default="Qwen/Qwen3-8B")
+    ap.add_argument("--model", default="Qwen/Qwen2.5-7B-Instruct",
+                    help="backbone; the default matches models/train_qlora.py and every "
+                         "recorded run. Qwen/Qwen3-8B is accepted and has thinking disabled")
     ap.add_argument("--shots", type=int, default=0)
     ap.add_argument("--examples", help="TSV of train examples; required when --shots > 0")
     ap.add_argument("--seed", type=int, default=42)
@@ -207,6 +216,12 @@ def main():
                     build_messages(s, examples),
                     tokenize=False,
                     add_generation_prompt=True,
+                    # Qwen3 reasons by default and would spend the whole token budget
+                    # inside a <think> block, which the first-line-only decode below
+                    # would then return as the "translation". Templates that do not
+                    # know the variable ignore it (transformers passes extra kwargs
+                    # straight into the Jinja context).
+                    enable_thinking=False,
                 )
                 for s in batch
             ]
