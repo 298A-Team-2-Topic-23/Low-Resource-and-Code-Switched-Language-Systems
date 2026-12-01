@@ -5,7 +5,17 @@ One command, all metrics, multi-seed aware.
 
 Metrics
 -------
-  chrF++              primary metric (character n-grams + word bigrams)
+  chrF++_hi           PRIMARY, registered 2026-12-01. chrF++ over what the system
+                      had to produce: every token the pair's own tagger marks as
+                      retained from the English source, or as punctuation, is
+                      removed from hypothesis and references before scoring. The
+                      English source submitted unchanged scores 0 by construction.
+                      Needs --ref-jsonl, which carries the sources.
+  chrF++_hi (norm.)   same, after the spelling normalisation below
+  chrF++              the 2026-11-11 primary, kept for continuity (character
+                      n-grams + word bigrams). On HinGE it ranks English retention:
+                      untouched English scores 62.15, a human translator 33.90
+                      (results/tokenizer_study_20261201T102501Z).
   chrF++ (normalised) same, after mapping every spelling variant in
                       analysis/spelling_variants.tsv to its group label. The
                       gap against case- and punctuation-folded chrF++ is the
@@ -81,6 +91,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT / "src") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "src"))
 from lrcs.lexicon import DEFAULT_LEXICON, form_index, load_variant_groups  # noqa: E402
+from lrcs.data.clean import hindi_markers, tag_tokens  # noqa: E402
 
 # Published reference point: Gahoi et al. (2022), Table 2, MixMT Subtask-1.
 PUBLISHED_BASELINE = {"rouge_l": 0.617, "wer": 0.633, "tolerance": 0.01}
@@ -163,6 +174,42 @@ def tokenise(text: str):
     return fold(text).split()
 
 
+# ------------------------------------------------------------ retention masking
+# On HinGE's test split, untouched English scores 62.15 chrF++ against the Hinglish
+# references, every zero-shot backbone 33.7-53.9, the committed M2 51.68 and a human
+# translator 33.90 (results/tokenizer_study_20261201T102501Z/out/scores.json). The
+# references keep long English spans, so character overlap rewards leaving the
+# English alone, and the system that translated most like a human scored lowest.
+#
+# chrF++_hi removes, from hypothesis and references alike, every token that the
+# pair's own tagger (lrcs.data.clean.tag_tokens, against the English source) marks
+# as retained from the source (lang1), as a Hindi word that is also in the source
+# (ambiguous), or as punctuation / digits (other). What is left -- Hindi words,
+# named entities, anything outside the tagger's lists -- is what the system had to
+# produce, and that is what gets scored. The English source submitted unchanged is
+# therefore 0 by construction. The tagger is the one that already scores CMI, so
+# the mask is auditable with code the project had before this metric existed.
+#
+# Registered 2026-12-01 (reports/metric_registration_2026-12-01.md), after the
+# study above and before any system was scored on it. Its validity rule lives in
+# PRIMARY_METRIC below and is applied by anchors().
+MASKED_TAGS = frozenset({"lang1", "ambiguous", "other"})
+_MARKERS = None
+
+
+def markers():
+    global _MARKERS
+    if _MARKERS is None:
+        _MARKERS = hindi_markers(load_variant_groups())
+    return _MARKERS
+
+
+def remainder(text, source, mk=None):
+    """The tokens of `text` not retained from `source`, space-joined, in order."""
+    mk = markers() if mk is None else mk
+    return " ".join(tok for tok, tag in tag_tokens(text, source, mk) if tag not in MASKED_TAGS)
+
+
 # ---------------------------------------------------------------------- metrics
 # Each metric is computed from per-sentence statistics that add up to the
 # corpus score. Scoring a bootstrap sample is then a sum over resampled
@@ -221,6 +268,54 @@ def _as_sets(refs):
     return [[r] for r in refs]
 
 
+_CHRF_STAT_LEN = len(_sacre_stats(_CHRF, ["a b"], [["a c"]])[0])
+
+
+def _masked_chrf_stats(hyp_rems, ref_rem_sets):
+    """Per-sentence chrF++ statistics over already-masked strings.
+
+    A reference whose remainder is empty is dropped from its set: the human kept
+    that reference entirely in English, so it has nothing to score against.
+    A sentence whose every reference is empty contributes a zero vector -- nothing
+    -- rather than a 0 or a 100 that would be an artefact of empty strings. The
+    count of such sentences is reported by hi_coverage().
+    """
+    out = []
+    for h, rems in zip(hyp_rems, ref_rem_sets):
+        live = [r for r in rems if r]
+        if not live:
+            out.append([0.0] * _CHRF_STAT_LEN)
+            continue
+        out.extend(_sacre_stats(_CHRF, [h], [live]))
+    return out
+
+
+def hi_stats(hyps, sources, refs, normalised=False):
+    """chrF++_hi statistics: mask against each pair's source, then (optionally) normalise.
+
+    The mask is decided on the surface forms, so the raw and normalised variants keep
+    exactly the same tokens and differ only in spelling.
+    """
+    sets = _as_sets(refs)
+    if len(sources) != len(sets):
+        raise ValueError(f"{len(sources)} sources for {len(sets)} reference sets")
+    mk = markers()
+    hyp_rems = [remainder(h, s, mk) for h, s in zip(hyps, sources)]
+    ref_rems = [[remainder(r, s, mk) for r in rs] for rs, s in zip(sets, sources)]
+    if normalised:
+        hyp_rems = [normalise(h) for h in hyp_rems]
+        ref_rems = [[normalise(r) for r in rs] for rs in ref_rems]
+    return _masked_chrf_stats(hyp_rems, ref_rems)
+
+
+def hi_coverage(sources, refs):
+    """How many sources have at least one reference with material left after masking."""
+    sets = _as_sets(refs)
+    mk = markers()
+    scorable = sum(1 for rs, s in zip(sets, sources) if any(remainder(r, s, mk) for r in rs))
+    return {"n_sources": len(sets), "n_scorable": scorable}
+
+
 def _best_ref(hyp, candidates, score, prefer_high=True):
     """The reference this hypothesis scores best against.
 
@@ -272,15 +367,23 @@ def _edit_distance(a, b):
     return prev[-1]
 
 
-def sentence_stats(hyps, refs):
+def sentence_stats(hyps, refs, sources=None):
     """metric -> one additive statistics vector per sentence.
 
     `refs` is per-hypothesis and may be a single string or a list of
     alternatives. chrF++ and BLEU use sacreBLEU's multi-reference mode; ROUGE-L
     and WER take the best-matching reference. Both behaviours are what section
     4.4 committed to before any result existed.
+
+    `sources` (the English, one per hypothesis) switches on the primary metric,
+    chrF++_hi, which needs them to decide what was retained. Without sources the
+    primary is absent from the result rather than approximated.
     """
     sets = _as_sets(refs)
+    out = {}
+    if sources is not None:
+        out["chrf++_hi"] = hi_stats(hyps, sources, sets)
+        out["chrf++_hi_norm"] = hi_stats(hyps, sources, sets, normalised=True)
     norm_h = [normalise(h) for h in hyps]
     fold_h = [fold(h) for h in hyps]
     norm_sets = [[normalise(r) for r in s] for s in sets]
@@ -297,7 +400,7 @@ def sentence_stats(hyps, refs):
         wer_stats.append([float(_edit_distance(tokenise(h), tokenise(rw))),
                           float(len(tokenise(rw)))])
 
-    return {
+    out.update({
         "chrf++": _sacre_stats(_CHRF, hyps, sets),
         "chrf++_norm": _sacre_stats(_CHRF, norm_h, norm_sets),
         "chrf++_fold": _sacre_stats(_CHRF, fold_h, fold_sets),
@@ -305,7 +408,8 @@ def sentence_stats(hyps, refs):
         "rouge_l": rouge,
         "wer": wer_stats,
         "ter": _sacre_stats(_TER, hyps, sets),
-    }
+    })
+    return out
 
 
 def score_from_stats(metric, stats):
@@ -324,12 +428,12 @@ def score_from_stats(metric, stats):
     raise KeyError(metric)
 
 
-ROUNDING = {"chrf++": 3, "chrf++_norm": 3, "chrf++_fold": 3, "bleu": 3, "rouge_l": 4,
-            "wer": 4, "ter": 3}
+ROUNDING = {"chrf++_hi": 3, "chrf++_hi_norm": 3, "chrf++": 3, "chrf++_norm": 3,
+            "chrf++_fold": 3, "bleu": 3, "rouge_l": 4, "wer": 4, "ter": 3}
 
 
-def score_all(hyps, refs, stats=None):
-    stats = sentence_stats(hyps, refs) if stats is None else stats
+def score_all(hyps, refs, stats=None, sources=None):
+    stats = sentence_stats(hyps, refs, sources) if stats is None else stats
     return {k: round(score_from_stats(k, v), ROUNDING[k]) for k, v in stats.items()}
 
 
@@ -423,7 +527,44 @@ def paired_bootstrap(stats_a, stats_b, metric, samples=1000, seed=12345, level=0
 # Worse is the mirror image. Anything else is a null result.
 # AI-1's success bar is reported beside it: a gain of 3.0 or more with
 # non-overlapping seed error bars (mean +/- std).
-DECISION_RULE = {"registered": "2026-11-11", "metric": "chrf++", "null_floor": 1.0,
+#
+# The METRIC the rule is applied to changed once, on 2026-12-01, after the tokenizer
+# root-cause study showed chrF++ ranking English retention on this corpus (see the
+# retention-masking note above). The thresholds, alpha and bootstrap did not change.
+# The old metric is still computed and reported beside the new one; the H1/H2
+# verdicts of the study that prompted the change stand as computed on chrF++ and
+# are not re-judged. A metric that replaces another has to say when it would be
+# rejected too, so it carries a validity rule that anchors() applies to every
+# --ref-jsonl run before a system is read against it.
+PRIMARY_METRIC = {
+    "metric": "chrf++_hi",
+    "registered": "2026-12-01",
+    "supersedes": {"metric": "chrf++", "registered": "2026-11-11", "retired": "2026-12-01"},
+    "evidence": "results/tokenizer_study_20261201T102501Z/out/scores.json",
+    "why": ("on HinGE's test split untouched English scores 62.15 chrF++, every zero-shot "
+            "backbone 33.7-53.9, the committed M2 51.68 and a human translator 33.90: "
+            "chrF++ ranked English retention, not translation"),
+    "definition": ("chrF++ (char order 6, word order 2, beta 2, sacreBLEU multi-reference) "
+                   "over the tokens of hypothesis and references that lrcs.data.clean.tag_tokens, "
+                   "run against the pair's English source, does not tag lang1, ambiguous or "
+                   "other. A reference with nothing left is dropped from its set; a source "
+                   "with no reference left contributes nothing"),
+    "floor_by_construction": 0.0,
+    "validity": {
+        "test": ("SHUFFLE = reference #1 of each multi-reference source, scored against the "
+                 "held-out references of the NEXT source in the subset: a human translation "
+                 "of the wrong sentence. CEILING = the same reference #1 against its own "
+                 "held-out references"),
+        "accepted_if": "CEILING > SHUFFLE on chrf++_hi",
+        "rejected_if": ("CEILING <= SHUFFLE: the metric cannot tell a translation from an "
+                        "unrelated sentence in the same language, so it measures Hindi-ness, "
+                        "not content, and no system may be ranked on it"),
+    },
+    "record": "reports/metric_registration_2026-12-01.md",
+}
+
+DECISION_RULE = {"registered": "2026-11-11", "metric": PRIMARY_METRIC["metric"],
+                 "metric_registered": PRIMARY_METRIC["registered"], "null_floor": 1.0,
                  "seed_std_multiplier": 2.0, "alpha": 0.05, "success_gain": 3.0,
                  "bootstrap_samples": 1000, "bootstrap_seed": 12345}
 
@@ -464,15 +605,19 @@ def parse_system(spec):
     return (name or Path(files[0]).stem), files
 
 
-def compare_ladder(systems, refs, samples=1000, seed=12345, rule=DECISION_RULE):
+def compare_ladder(systems, refs, samples=1000, seed=12345, rule=DECISION_RULE, sources=None):
     """Judge each rung against the rung below it under the decision rule.
 
     systems: [(name, hyp_files)] in ladder order, lowest first. The null
-    threshold uses the seed spread of the rung named M1 if there is one."""
+    threshold uses the seed spread of the rung named M1 if there is one.
+    `sources` are the English sentences, which the registered primary needs."""
     metric = rule["metric"]
     arms = []
     for name, files in systems:
-        stats, scores = score_files(files, refs)
+        stats, scores = score_files(files, refs, sources)
+        if metric not in scores[0]:
+            sys.exit(f"the registered primary metric {metric} needs the English sources: "
+                     "score with --ref-jsonl, not --ref")
         mean, std = agg([s[metric] for s in scores])
         lo, hi = bootstrap_ci(stats, metric, samples, seed)
         arms.append({"name": name, "files": files, "seeds": len(files), "mean": mean, "std": std,
@@ -498,7 +643,8 @@ _SUCCESS_LABEL = {True: "met", False: "not met", None: "n/a: needs 2+ seeds per 
 
 def print_ladder(result):
     r = result["rule"]
-    print(f"\ndecision rule registered {r['registered']}: {r['metric']}, null threshold "
+    print(f"\ndecision rule registered {r['registered']}: {r['metric']} (metric registered "
+          f"{r.get('metric_registered', r['registered'])}), null threshold "
           f"{result['null_threshold']:.3f} ({result['threshold_source']}), alpha {r['alpha']}, "
           f"{r['bootstrap_samples']}-sample paired bootstrap")
     print("\n| System | seeds | mean ± std over seeds | 95% CI over test items |")
@@ -567,16 +713,40 @@ def anchors(sources, sets):
     sources that have a second reference, so the floor is recomputed on that same
     subset to make the pair comparable.
     """
-    out = {"floor": {"n_lines": len(sets), "metrics": score_all(sources, sets)}}
+    out = {"floor": {"n_lines": len(sets), "metrics": score_all(sources, sets, sources=sources)}}
     multi = [i for i, s in enumerate(sets) if len(s) >= 2]
     if len(multi) >= 2:
         held = [sets[i][1:] for i in multi]
+        sub = [sources[i] for i in multi]
         out["human_ceiling"] = {
             "n_lines": len(multi),
-            "metrics": score_all([sets[i][0] for i in multi], held)}
+            "metrics": score_all([sets[i][0] for i in multi], held, sources=sub)}
         out["floor_on_ceiling_subset"] = {
             "n_lines": len(multi),
-            "metrics": score_all([sources[i] for i in multi], held)}
+            "metrics": score_all(sub, held, sources=sub)}
+        # SHUFFLE: reference #1 of each source against the held-out references of the
+        # NEXT source in the subset -- a human translation of the wrong sentence. Each
+        # side is masked against its own English. This is the validity rule the primary
+        # metric was registered with: if a human translating the right sentence cannot
+        # beat a human translating a different one, the metric is measuring Hindi-ness,
+        # not content, and it is rejected rather than read. A rotation, not a random
+        # draw, so the number reproduces without a seed.
+        rot = multi[1:] + multi[:1]
+        mk = markers()
+        hyp_rem = [remainder(sets[i][0], sources[i], mk) for i in multi]
+        ref_rem = [[remainder(r, sources[j], mk) for r in sets[j][1:]] for j in rot]
+        out["shuffle"] = {
+            "n_lines": len(multi),
+            "metrics": {
+                "chrf++": round(chrf([sets[i][0] for i in multi],
+                                     [sets[j][1:] for j in rot]), 3),
+                "chrf++_hi": round(score_from_stats("chrf++_hi",
+                                                    _masked_chrf_stats(hyp_rem, ref_rem)), 3)}}
+        ceiling = out["human_ceiling"]["metrics"]["chrf++_hi"]
+        shuffle = out["shuffle"]["metrics"]["chrf++_hi"]
+        out["validity"] = {"metric": PRIMARY_METRIC["metric"], "ceiling": ceiling,
+                           "shuffle": shuffle, "accepted": ceiling > shuffle,
+                           "rule": PRIMARY_METRIC["validity"]["accepted_if"]}
     return out
 
 
@@ -612,8 +782,8 @@ def print_report(path):
     rows = [json.loads(l) for l in Path(path).read_text(encoding="utf-8").splitlines() if l.strip()]
     if not rows:
         sys.exit("no results recorded yet")
-    cols = ["chrf++", "chrf++_norm", "bleu", "rouge_l", "wer", "ter"]
-    head = "| System | seeds | " + " | ".join(cols) + " | chrF++ 95% CI | CS penalty |"
+    cols = ["chrf++_hi", "chrf++_hi_norm", "chrf++", "chrf++_norm", "bleu", "rouge_l", "wer", "ter"]
+    head = "| System | seeds | " + " | ".join(cols) + " | primary 95% CI | CS penalty |"
     print("\n" + head)
     print("|" + "---|" * (len(cols) + 4))
 
@@ -624,7 +794,8 @@ def print_report(path):
     if anc:
         floor = anc["floor"]["metrics"].get("chrf++")
         for key, name in (("floor", "_English source, untouched (FLOOR)_"),
-                          ("human_ceiling", "_a human translator (CEILING)_")):
+                          ("human_ceiling", "_a human translator (CEILING)_"),
+                          ("shuffle", "_a human translation of the wrong sentence (SHUFFLE)_")):
             if key not in anc:
                 continue
             m = anc[key]["metrics"]
@@ -636,12 +807,19 @@ def print_report(path):
         # an em dash keeps the old rows in the table instead of crashing the report.
         cells = [fmt(r["metrics"][c]["mean"], r["metrics"][c]["std"])
                  if c in r["metrics"] else "—" for c in cols]
-        ci = fmt_ci(r["metrics"]["chrf++"].get("ci95"))
+        primary = r["metrics"].get("chrf++_hi") or r["metrics"]["chrf++"]
+        ci = fmt_ci(primary.get("ci95"))
         pen = f"{r['cs_penalty']:.3f}" if r.get("cs_penalty") is not None else "—"
         name = r["system"]
         if floor is not None and "chrf++" in r["metrics"] and r["metrics"]["chrf++"]["mean"] < floor:
             name += " ⚠ below floor"
         print(f"| {name} | {r['n_seeds']} | " + " | ".join(cells) + f" | {ci} | {pen} |")
+    if anc and anc.get("validity"):
+        v = anc["validity"]
+        print(f"\n> {v['metric']} validity ({v['rule']}): CEILING {v['ceiling']:.2f} vs SHUFFLE "
+              f"{v['shuffle']:.2f} -- **{'ACCEPTED' if v['accepted'] else 'REJECTED'}**"
+              + ("" if v["accepted"] else ": the primary metric cannot tell a translation from "
+                 "an unrelated Hindi sentence here. Do not rank on it."))
     if anc and "human_ceiling" in anc:
         h = anc["human_ceiling"]["metrics"]["chrf++"]
         e = anc.get("floor_on_ceiling_subset", {}).get("metrics", {}).get("chrf++")
@@ -657,13 +835,13 @@ def print_report(path):
     print()
 
 
-def score_files(hyp_files, refs):
+def score_files(hyp_files, refs, sources=None):
     """Per-seed sentence statistics and scores for a list of hypothesis files."""
     stats, scores = [], []
     for h in hyp_files:
         hyps = read_lines(h)
         check_aligned(hyps, refs, f"({h})")
-        st = sentence_stats(hyps, refs)
+        st = sentence_stats(hyps, refs, sources)
         stats.append(st)
         scores.append(score_all(hyps, refs, st))
     return stats, scores
@@ -708,24 +886,27 @@ def main():
                  "denominators and their scores are not comparable")
 
     if args.compare or args.ladder:
-        # NOTE (merge, 11 Nov): the ladder reads single-reference streams only.
-        # Section 4.4 commits the primary metric to multi-reference scoring, so a
-        # ladder verdict and a --ref-jsonl score are not on the same denominator
-        # and must not be quoted side by side. Teaching compare_ladder to take
-        # reference *sets* is tracked separately; it is not done here, because
-        # changing the gate's arithmetic in a merge would be invisible.
-        if not args.ref:
-            ap.error("--ref is required (--compare/--ladder are single-reference)")
-        refs = read_lines(args.ref)
+        # The ladder took single-reference streams only until 2026-12-01 (a merge note
+        # of 11 Nov deferred reference sets so the gate's arithmetic would not change
+        # invisibly). The registered primary now needs the English sources, which only
+        # --ref-jsonl carries, so the ladder reads reference sets like every other
+        # path: this is the visible, dated change that note asked for.
+        if args.ref_jsonl:
+            refs = read_reference_sets(args.ref_jsonl)
+            sources = read_reference_sources(args.ref_jsonl)
+        elif args.ref:
+            refs, sources = read_lines(args.ref), None
+        else:
+            ap.error("--ref-jsonl (or --ref) is required for --compare/--ladder")
         # A, B order on the command line reads as "A against B"; the ladder runs low to high.
         specs = list(reversed(args.compare)) if args.compare else args.ladder
         result = compare_ladder([parse_system(s) for s in specs], refs,
-                                args.bootstrap or 1000, args.bootstrap_seed)
+                                args.bootstrap or 1000, args.bootstrap_seed, sources=sources)
         print_ladder(result)
         if args.out:
             Path(args.out).parent.mkdir(parents=True, exist_ok=True)
             rec = dict(result, timestamp=datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                       kind="comparison", ref_file=args.ref)
+                       kind="comparison", ref_file=args.ref or args.ref_jsonl)
             with open(args.out, "a", encoding="utf-8") as fh:
                 fh.write(json.dumps(rec) + "\n")
         return
@@ -734,10 +915,11 @@ def main():
         ap.error("--hyp and one of --ref / --ref-jsonl are required")
 
     refs = read_reference_sets(args.ref_jsonl) if args.ref_jsonl else read_lines(args.ref)
-    stats, per_seed = score_files(args.hyp, refs)
-
-    # The anchors need the English sources, which only --ref-jsonl carries.
-    anchor_set = anchors(read_reference_sources(args.ref_jsonl), refs) if args.ref_jsonl else None
+    # The primary metric and the anchors need the English sources, which only
+    # --ref-jsonl carries. With --ref the primary is absent, and the printout says so.
+    sources = read_reference_sources(args.ref_jsonl) if args.ref_jsonl else None
+    stats, per_seed = score_files(args.hyp, refs, sources)
+    anchor_set = anchors(sources, refs) if sources is not None else None
 
     metrics = {}
     for k in per_seed[0]:
@@ -776,11 +958,32 @@ def main():
     gap = metrics["chrf++_norm"]["mean"] - metrics["chrf++_fold"]["mean"]
     print(f"  {'spelling gap':<14} {gap:+.3f}   (normalised minus case/punctuation-folded chrF++: "
           f"error that is spelling, not meaning)")
+    if "chrf++_hi" in metrics:
+        gap_hi = metrics["chrf++_hi_norm"]["mean"] - metrics["chrf++_hi"]["mean"]
+        cov = hi_coverage(sources, refs)
+        print(f"  {'gap (hi)':<14} {gap_hi:+.3f}   (the same gap on the produced material only)")
+        print(f"  {'coverage (hi)':<14} {cov['n_scorable']} of {cov['n_sources']} sources have "
+              "reference material left once retained English is masked")
+    else:
+        print(f"  {'no primary':<14} chrF++_hi needs the English sources: score with --ref-jsonl")
 
     if anchor_set:
-        f = anchor_set["floor"]["metrics"]["chrf++"]
         print("-" * 46)
-        print(f"  {'FLOOR':<14} {f:.3f}   (the English source, submitted unchanged)")
+        if "chrf++_hi" in metrics:
+            print(f"  {'FLOOR (hi)':<14} {anchor_set['floor']['metrics']['chrf++_hi']:.3f}   "
+                  "(untouched English on the primary: 0 by construction)")
+            if "validity" in anchor_set:
+                v = anchor_set["validity"]
+                print(f"  {'CEILING (hi)':<14} {v['ceiling']:.3f}   (a human translator)")
+                print(f"  {'SHUFFLE (hi)':<14} {v['shuffle']:.3f}   (a human translation of the "
+                      "wrong sentence)")
+                print(f"  {'validity':<14} {'ACCEPTED' if v['accepted'] else 'REJECTED'}: "
+                      + ("the ceiling beats the shuffle, so the primary separates content "
+                         "from Hindi-ness" if v["accepted"] else
+                         "the ceiling does not beat the shuffle. The primary measures "
+                         "Hindi-ness, not content, here -- do not rank on it"))
+        f = anchor_set["floor"]["metrics"]["chrf++"]
+        print(f"  {'FLOOR':<14} {f:.3f}   (the English source, submitted unchanged; chrF++)")
         d = metrics["chrf++"]["mean"] - f
         print(f"  {'vs floor':<14} {d:+.3f}   " +
               ("above the do-nothing baseline" if d >= 0 else
@@ -801,11 +1004,11 @@ def main():
 
     comparison = None
     if args.vs_hyp:
-        vs_stats, _ = score_files(args.vs_hyp, refs)
+        vs_stats, _ = score_files(args.vs_hyp, refs, sources)
         samples = args.bootstrap or 1000
         print(f"\npaired bootstrap: {args.system} vs {args.vs_system}, {samples} samples")
         comparison = {"vs_system": args.vs_system, "vs_hyp_files": args.vs_hyp, "metrics": {}}
-        for k in ("chrf++", "chrf++_norm", "bleu", "rouge_l", "wer", "ter"):
+        for k in [m for m in per_seed[0] if m != "chrf++_fold"]:
             r = paired_bootstrap(stats, vs_stats, k, samples, args.bootstrap_seed)
             comparison["metrics"][k] = {"diff": round(r["diff"], ROUNDING[k]),
                                         "ci95": [round(x, ROUNDING[k]) for x in r["ci95"]],

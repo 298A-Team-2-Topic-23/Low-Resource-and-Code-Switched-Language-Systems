@@ -33,6 +33,14 @@ REPO = "https://github.com/298A-Team-2-Topic-23/Low-Resource-and-Code-Switched-L
 # 11 November (298-79), not chosen to suit a result.
 M2_CHRF_MEAN = 51.683
 M2_CHRF_STD = 1.154
+# The primary metric changed on 2026-12-01 (reports/metric_registration_2026-12-01.md):
+# raw chrF++ ranked English retention on this corpus, with untouched English at 62.15
+# and the committed M2 at 51.683 -- below the do-nothing floor. The two figures above
+# are kept because they are the control's measured spread on the OLD metric, and the
+# tests pin them; no spread exists yet on the new one, so promotion falls back to the
+# rule's own floor and the verdict threshold is re-derived from the reference arm.
+PRIMARY = "chrf++_hi"
+METRIC_REGISTERED = "2026-12-01"
 M2_CMI_3EP = 24.78      # reports/m1_m2_comparison.md, run B
 M2_CMI_016EP = 11.88    # reports/m1_m2_comparison.md, run A (different framework)
 HUMAN_CMI = 25.86
@@ -71,6 +79,16 @@ Workbook 2 reports one trained model. M2 beats M1 by **{M2_CHRF_MEAN - 40.666:+.
 over three seeds with non-overlapping intervals, and it lands on the human code-mixing
 target. That is a result. It is not yet an *explanation*, because nothing in it says
 **which part of the recipe earned the gain**.
+
+One more thing has changed since that number was written, and it comes first. On
+2026-12-01 the tokenizer root-cause study measured the do-nothing floor on this test set:
+the English source submitted unchanged scores **62.15 raw chrF++**, above M2's
+{M2_CHRF_MEAN}, above every zero-shot backbone, and 28 points above a human translator.
+Raw chrF++ on HinGE ranks English retention. The primary metric is now **chrF++_hi** --
+chrF++ over what the system had to produce, with retained English masked out -- registered
+in `reports/metric_registration_2026-12-01.md` and computed by the same harness. Every
+arm here is promoted and judged on it; raw chrF++ is still in every table, beside its
+floor, so the old numbers can be read against the new.
 
 The recipe has at least six choices in it, each of which was defended in §4.1 by argument
 rather than by measurement:
@@ -369,71 +387,106 @@ md(f"""
 **This cell runs before any arm trains, and writes its output to disk.** Everything in it
 is a commitment made while the results did not yet exist.
 
+### The metric
+
+**chrF++_hi**, registered {METRIC_REGISTERED} (`PRIMARY_METRIC` in `evaluation/run_eval.py`,
+`reports/metric_registration_2026-12-01.md`). Raw chrF++ is computed and shown beside it
+in every table, with its floor, but nothing is promoted or judged on it. The metric comes
+with its own validity rule -- a human translation of the right sentence must beat a human
+translation of the wrong one -- and `run_eval.py` prints the verdict on every scoring run.
+If that rule rejects the metric on this corpus, no arm is ranked and the notebook says so.
+
 ### The promotion threshold
 
 Not a number chosen for this notebook. The decision rule registered on 11 November
 (298-79, §4.4.6, and `DECISION_RULE` in `evaluation/run_eval.py`) says an effect counts
 only if it clears
 
-> `max(1.0 chrF++, 2 x the control's seed standard deviation)`
+> `max(1.0, 2 x the control's seed standard deviation)`
 
-The committed three-seed M2 runs give a seed standard deviation of **{M2_CHRF_STD}**
-chrF++ (`results/results.jsonl`). So the threshold is
+on the primary metric. The committed three-seed M2 runs measured that spread on the *old*
+metric: **{M2_CHRF_STD}** raw chrF++ (`results/results.jsonl`), which gave the threshold
+this notebook carried until {METRIC_REGISTERED}, max(1.0, 2 x {M2_CHRF_STD}) =
+{max(1.0, 2 * M2_CHRF_STD):.3f}. No seed spread exists on chrF++_hi yet: the other two
+committed M2 seeds' generations were not kept, and a spread on a different metric is not
+transferable. So the rule's own fallback applies -- `null_threshold(None)`:
 
-> **max(1.0, 2 x {M2_CHRF_STD}) = {max(1.0, 2 * M2_CHRF_STD):.3f} chrF++**
+> **promotion threshold = 1.0 chrF++_hi** (the rule's floor, no control spread measured)
 
-The 298-79 rule takes that standard deviation from M1, "never from the rung being
-judged". Here every arm is a variant of M2, so there is no M1-equivalent; the control is
-the reference arm, and its seed spread is the one already measured. That is the rule's
-intent -- the spread comes from the control, not from the treatment -- applied to an
-ablation instead of a ladder. **It is a deliberate departure from the letter of 298-79 and
-it is recorded as one**, here and in the written report.
+and the threshold the *verdicts* are judged against is re-derived in section 9, from the
+reference arm's three seeds on chrF++_hi, **before any verdict is computed**:
+
+> **verdict threshold = max(1.0, 2 x the reference arm's measured seed std on chrF++_hi)**
+
+A promotion threshold of 1.0 is more permissive than 2.308 was, which can only promote
+more arms into stage 2; the stage-2 budget cap below is what bounds that. The 298-79 rule
+takes the spread from M1, "never from the rung being judged". Here every arm is a variant
+of M2, so there is no M1-equivalent; the control is the reference arm. **That is a
+deliberate departure from the letter of 298-79 and it is recorded as one**, here and in
+the written report, as is the fallback to the floor.
 
 ### What promotion means
 
-An arm whose absolute chrF++ difference from the reference is at least
-{max(1.0, 2 * M2_CHRF_STD):.3f} at one seed gets two more seeds in stage 2. Promotion is
-about **spending GPU where it can buy significance** -- it is not itself a finding, and the
-table never reports it as one.
+An arm whose absolute chrF++_hi difference from the reference is at least 1.0 at one seed
+gets two more seeds in stage 2. Promotion is about **spending GPU where it can buy
+significance** -- it is not itself a finding, and the table never reports it as one.
 
 ### Pre-registered prediction P1, the epochs curve
 
-If the undertraining explanation in `reports/m1_m2_comparison.md` is right, then holding
-everything but epoch count fixed:
+`reports/m1_m2_comparison.md` observed raw chrF++ *falling* from a short run to a long one
+while CMI rose, and read it as the price of learning to code-switch. The 2026-12-01 study
+offers a sharper reading: raw chrF++ fell because the model stopped copying English, and
+the metric was paying for the copying. These are different claims and the epochs curve
+separates them. Holding everything but epoch count fixed:
 
 - **CMI rises monotonically** with training: CMI(0.16) < CMI(1) < CMI(3)
-- **chrF++ falls** from 0.16 to 3 epochs: chrF++(0.16) > chrF++(3)
+- **chrF++_hi does not fall**: chrF++_hi(3) >= chrF++_hi(0.16) - the verdict threshold.
+  The epochs that buy code-mixing do not cost the quality of the Hindi produced.
 
-**P1 is refuted if** CMI is non-monotonic across the three points, or if chrF++ does not
-fall. Either outcome is reported. A refutation would mean the 57.808 -> 51.683 drop was
-caused by the framework and quantisation change rather than by training length, and the
-project's headline finding would have to be rewritten -- which is exactly why the
-prediction is written down before the run rather than after it.
+**P1 is refuted if** CMI is non-monotonic across the three points, or if chrF++_hi falls
+from 0.16 to 3 epochs by more than the verdict threshold -- that would mean longer training
+genuinely degrades the produced Hindi, and the comparison report's mechanism was wrong, not
+just its metric. Either outcome is reported. Raw chrF++ across the same three points is
+reported beside it as a diagnostic: raw falling while chrF++_hi holds is the retention
+artefact demonstrated under control.
 
 ### Pre-registered prediction P2, the §4.1 assertions
 
 §4.1 asserts attention-only "underperforms on generation". **P2: `attn_only` scores below
-the reference on chrF++.** If it scores at or above, §4.1's justification for adapting all
-seven projections was wrong, and the extra trainable parameters were not bought by
+the reference on chrF++_hi.** If it scores at or above, §4.1's justification for adapting
+all seven projections was wrong, and the extra trainable parameters were not bought by
 evidence. That gets written up as a correction, not buried.
 """)
 
 code(f'''
+PRIMARY = "{PRIMARY}"
+
 PREREG = {{
     "issue": "298-74",
     "registered_before_any_arm_ran": True,
+    "primary_metric": PRIMARY,
+    "metric_registered": "{METRIC_REGISTERED}",
+    "metric_record": "reports/metric_registration_2026-12-01.md",
     "derived_from": {{
         "rule": "evaluation/run_eval.py DECISION_RULE, registered 2026-11-11 (298-79)",
-        "control_chrf_mean": {M2_CHRF_MEAN},
-        "control_chrf_seed_std": {M2_CHRF_STD},
-        "control_source": "results/results.jsonl, three committed A100 seeds",
+        "control_spread_on_primary": None,
+        "why_none": ("the committed three-seed M2 generations for seeds 13 and 1337 were "
+                     "not kept, so no seed spread exists on chrf++_hi; a spread on raw "
+                     "chrF++ is not transferable to a metric with a different scale"),
+        "superseded_chrf_control": {{"metric": "chrf++", "mean": {M2_CHRF_MEAN},
+                                    "seed_std": {M2_CHRF_STD},
+                                    "threshold_it_gave": round(max(1.0, 2 * {M2_CHRF_STD}), 3),
+                                    "source": "results/results.jsonl, three committed A100 seeds"}},
         "departure_from_298_79": (
             "298-79 takes the seed spread from M1, never from the rung being judged. "
-            "Every arm here is an M2 variant, so the control is the reference arm and "
-            "its already-measured spread is used. Recorded as a departure."),
+            "Every arm here is an M2 variant, so the control is the reference arm. "
+            "Recorded as a departure, as is the fallback to the rule's floor."),
     }},
-    "primary_metric": "chrf++",
-    "promotion_threshold_chrf": round(max(1.0, 2 * {M2_CHRF_STD}), 3),
+    "promotion_threshold": 1.0,
+    "promotion_threshold_source": "null_threshold(None): the rule's floor, no control spread on the primary",
+    "verdict_threshold": (
+        "max(1.0, 2 x the reference arm's seed std on chrf++_hi over seeds 42/13/1337), "
+        "computed in section 9 after stage 2 and before any verdict"),
     "promotion_means": (
         "an arm clearing the threshold at one seed earns two more seeds. Promotion is a "
         "budget decision, not a finding. A non-promoted arm is reported as 'not shown to "
@@ -449,19 +502,26 @@ PREREG = {{
     "bootstrap": {{"samples": 1000, "seed": 12345}},
     "predictions": {{
         "P1_epochs_curve": {{
-            "claim": "CMI(0.16) < CMI(1) < CMI(3) and chrf++(0.16) > chrf++(3)",
-            "because": "reports/m1_m2_comparison.md attributes the chrF++ drop to the "
-                       "model learning to restructure into Hindi word order",
-            "refuted_if": "CMI is non-monotonic across the three epoch points, or "
-                          "chrf++ does not fall from 0.16 to 3 epochs",
+            "claim": ("CMI(0.16) < CMI(1) < CMI(3) and "
+                      "chrf++_hi(3) >= chrf++_hi(0.16) - verdict threshold"),
+            "because": ("reports/m1_m2_comparison.md attributed the raw chrF++ drop to the "
+                        "model learning to restructure into Hindi; the 2026-12-01 study "
+                        "says raw chrF++ was paying for copied English, so the drop should "
+                        "vanish on the produced material"),
+            "refuted_if": ("CMI is non-monotonic across the three epoch points, or "
+                           "chrf++_hi falls from 0.16 to 3 epochs by more than the verdict "
+                           "threshold"),
+            "diagnostic": "raw chrf++ across the same points, reported, not judged",
             "prior_uncontrolled_observation": {{"cmi_016ep": {M2_CMI_016EP},
                                                "cmi_3ep": {M2_CMI_3EP},
                                                "human_cmi": {HUMAN_CMI},
+                                               "raw_chrf_016ep": 57.808,
+                                               "raw_chrf_3ep": {M2_CHRF_MEAN},
                                                "caveat": "those two runs differed in "
                                                          "framework and quantisation too"}},
         }},
         "P2_attention_only": {{
-            "claim": "attn_only scores below the reference on chrf++",
+            "claim": "attn_only scores below the reference on chrf++_hi",
             "because": "section 4.1 asserts attention-only underperforms on generation",
             "refuted_if": "attn_only scores at or above the reference",
         }},
@@ -471,9 +531,9 @@ PREREG = {{
 pathlib.Path("out").mkdir(exist_ok=True)
 pathlib.Path("out/ablation_preregistration.json").write_text(
     json.dumps(PREREG, indent=2), encoding="utf-8")
-THRESHOLD = PREREG["promotion_threshold_chrf"]
+THRESHOLD = PREREG["promotion_threshold"]
 print(json.dumps(PREREG, indent=2))
-print(f"\\npromotion threshold frozen at {{THRESHOLD}} chrF++ before any arm ran")
+print(f"\\npromotion threshold frozen at {{THRESHOLD}} {{PRIMARY}} before any arm ran")
 ''')
 
 # =============================================================== 5. arms
@@ -784,13 +844,28 @@ for arm in ORDER:
     S1[arm] = score_arm(arm, [STAGE1_SEED])
 CM1 = {arm: codemix_arm(arm, [STAGE1_SEED]) for arm in ORDER}
 
+assert PRIMARY in S1["reference"]["metrics"], (
+    f"run_eval.py did not report {PRIMARY}: the checkout predates the 2026-12-01 metric "
+    "registration, or scoring ran without --ref-jsonl")
+ref_primary = S1["reference"]["metrics"][PRIMARY]["mean"]
 ref_chrf = S1["reference"]["metrics"]["chrf++"]["mean"]
-print(f"\\nreference chrF++ at one seed: {ref_chrf:.3f}")
-print(f"committed three-seed M2:      {PREREG['derived_from']['control_chrf_mean']} "
-      f"+/- {PREREG['derived_from']['control_chrf_seed_std']}")
-print("\\nThose two should sit within about one standard deviation of each other. If they "
-      "\\ndo not, this session differs from the committed runs in something unrecorded, "
+print(f"\\nreference {PRIMARY} at one seed: {ref_primary:.3f}")
+print(f"reference raw chrF++ at one seed: {ref_chrf:.3f}")
+old = PREREG["derived_from"]["superseded_chrf_control"]
+print(f"committed three-seed M2, raw:     {old['mean']} +/- {old['seed_std']}")
+print("\\nThe raw figures should sit within about one standard deviation of each other. If "
+      "\\nthey do not, this session differs from the committed runs in something unrecorded, "
       "\\nand that has to be chased before the arms mean anything.")
+
+# The metric's own validity rule, applied to this session's references by run_eval.
+V = (S1["reference"].get("anchors") or {}).get("validity")
+assert V, "run_eval.py recorded no validity verdict: the references have no multi-reference subset"
+print(f"\\n{PRIMARY} validity on this corpus: CEILING {V['ceiling']:.3f} vs SHUFFLE "
+      f"{V['shuffle']:.3f} -> {'ACCEPTED' if V['accepted'] else 'REJECTED'}")
+assert V["accepted"], (
+    f"{PRIMARY} is REJECTED by its registered validity rule on this corpus: a human "
+    "translation of the right sentence does not beat one of the wrong sentence. No arm is "
+    "ranked on it. Report the rejection; do not promote or judge.")
 ''')
 
 # =============================================================== 8. gate
@@ -830,22 +905,23 @@ def human_cm(cmall, field="cmi_mean_all"):
 
 rows, promoted = [], []
 for arm in ARMS:
-    chrf = S1[arm]["metrics"]["chrf++"]["mean"]
-    delta = chrf - ref_chrf
+    score = S1[arm]["metrics"][PRIMARY]["mean"]
+    delta = score - ref_primary
     clears = abs(delta) >= THRESHOLD and arm != "reference"
-    rows.append({"arm": arm, "chrf": round(chrf, 3), "delta": round(delta, 3),
+    rows.append({"arm": arm, "primary": round(score, 3), "delta": round(delta, 3),
+                 "chrf_raw": round(S1[arm]["metrics"]["chrf++"]["mean"], 3),
                  "cmi": round(cmi_of(CM1, arm, STAGE1_SEED), 2),
                  "promoted": clears})
     if clears:
         promoted.append(arm)
 
-print(f"{'arm':<12}{'chrF++':>9}{'delta':>9}{'CMI':>8}   promoted")
-print("-" * 52)
+print(f"{'arm':<12}{PRIMARY:>11}{'delta':>9}{'raw chrF++':>12}{'CMI':>8}   promoted")
+print("-" * 64)
 for r in rows:
-    print(f"{r['arm']:<12}{r['chrf']:>9.3f}{r['delta']:>+9.3f}{r['cmi']:>8.2f}   "
-          f"{'YES' if r['promoted'] else '--'}")
-print(f"\\nthreshold {THRESHOLD} chrF++ (frozen before stage 1)")
-print(f"promoted: {promoted or 'none -- no arm moved chrF++ by more than seed noise'}")
+    print(f"{r['arm']:<12}{r['primary']:>11.3f}{r['delta']:>+9.3f}{r['chrf_raw']:>12.3f}"
+          f"{r['cmi']:>8.2f}   {'YES' if r['promoted'] else '--'}")
+print(f"\\nthreshold {THRESHOLD} {PRIMARY} (the rule's floor, frozen before stage 1)")
+print(f"promoted: {promoted or 'none -- no arm moved the primary by 1.0 at one seed'}")
 RATE = PREREG["gpu_h_per_full_arm_seed"]
 # The control is always re-run at the other two seeds: without three reference seeds
 # there is no error bar for a promoted arm to be compared against.
@@ -919,6 +995,24 @@ for arm in ARMS:
     CMF[arm] = codemix_arm(arm, seeds)
     FINAL[arm]["_seeds"] = seeds
 print("scored:", {a: len(FINAL[a]["_seeds"]) for a in FINAL})
+
+# The verdict threshold, as pre-registered in section 4: the rule applied to the
+# reference arm's measured spread on the primary, now that three seeds exist. Computed
+# here, before any verdict below reads it, and written next to the pre-registration so
+# the two numbers sit together on disk.
+ref_std = FINAL["reference"]["metrics"][PRIMARY]["std"]
+assert ref_std is not None, "the reference arm has one seed: stage 2 did not run it"
+THRESHOLD_FINAL = round(max(1.0, 2 * ref_std), 3)
+pathlib.Path("out/ablation_verdict_threshold.json").write_text(json.dumps({
+    "metric": PRIMARY, "reference_seeds": FINAL["reference"]["_seeds"],
+    "reference_mean": FINAL["reference"]["metrics"][PRIMARY]["mean"],
+    "reference_seed_std": ref_std, "rule": "max(1.0, 2 * std)",
+    "verdict_threshold": THRESHOLD_FINAL,
+    "promotion_threshold_was": THRESHOLD}, indent=2), encoding="utf-8")
+bank("out/ablation_verdict_threshold.json")
+print(f"\\nreference {PRIMARY} over {len(FINAL['reference']['_seeds'])} seeds: "
+      f"{FINAL['reference']['metrics'][PRIMARY]['mean']:.3f} +/- {ref_std:.3f}")
+print(f"verdict threshold = max(1.0, 2 x {ref_std:.3f}) = {THRESHOLD_FINAL}")
 ''')
 
 # =============================================================== 10. P1
@@ -938,28 +1032,37 @@ HUMAN_CMI = human_cm(CMF, "cmi_mean_all")
 
 EPOCH_ARMS = [("epochs_016", 0.16), ("epochs_1", 1.0), ("reference", 3.0)]
 curve = [{"epochs": e,
-          "chrf": FINAL[a]["metrics"]["chrf++"]["mean"],
+          "primary": FINAL[a]["metrics"][PRIMARY]["mean"],
+          "chrf": FINAL[a]["metrics"]["chrf++"]["mean"],     # raw, the diagnostic
           "cmi": cmi_of(CMF, a, STAGE1_SEED),
           "arm": a} for a, e in EPOCH_ARMS]
 
-print(f"{'epochs':>8}{'chrF++':>10}{'CMI':>9}")
+print(f"{'epochs':>8}{PRIMARY:>11}{'raw chrF++':>12}{'CMI':>9}")
 for p in curve:
-    print(f"{p['epochs']:>8}{p['chrf']:>10.3f}{p['cmi']:>9.2f}")
-print(f"{'human':>8}{'--':>10}{HUMAN_CMI:>9.2f}")
+    print(f"{p['epochs']:>8}{p['primary']:>11.3f}{p['chrf']:>12.3f}{p['cmi']:>9.2f}")
+print(f"{'human':>8}{'--':>11}{'--':>12}{HUMAN_CMI:>9.2f}")
 
 cmis = [p["cmi"] for p in curve]
+prims = [p["primary"] for p in curve]
 chrfs = [p["chrf"] for p in curve]
 cmi_monotonic = cmis[0] < cmis[1] < cmis[2]
-chrf_falls = chrfs[0] > chrfs[2]
-P1 = "SUPPORTED" if (cmi_monotonic and chrf_falls) else "REFUTED"
+primary_holds = prims[2] >= prims[0] - THRESHOLD_FINAL
+raw_falls = chrfs[0] > chrfs[2]                      # diagnostic only, not judged
+P1 = "SUPPORTED" if (cmi_monotonic and primary_holds) else "REFUTED"
 
-print(f"\\nCMI rises monotonically : {cmi_monotonic}")
-print(f"chrF++ falls 0.16 -> 3   : {chrf_falls}")
+print(f"\\nCMI rises monotonically          : {cmi_monotonic}")
+print(f"{PRIMARY} holds 0.16 -> 3 (±{THRESHOLD_FINAL}): {primary_holds}  "
+      f"({prims[0]:.3f} -> {prims[2]:.3f})")
+print(f"raw chrF++ falls 0.16 -> 3        : {raw_falls}  ({chrfs[0]:.3f} -> {chrfs[2]:.3f}; diagnostic)")
 print(f"\\nP1 (pre-registered): {P1}")
-if P1 == "SUPPORTED":
-    print("\\nThe trade-off is caused by training length. The uncontrolled run A / run B\\n"
-          "comparison in reports/m1_m2_comparison.md is now a controlled one, and the\\n"
-          "caveat in that document can be struck.")
+if P1 == "SUPPORTED" and raw_falls:
+    print("\\nThe epochs that buy code-mixing do not cost the produced Hindi, and raw chrF++\\n"
+          "fell anyway: that is the retention artefact demonstrated under control. The\\n"
+          "uncontrolled run A / run B comparison in reports/m1_m2_comparison.md is now a\\n"
+          "controlled one, and its mechanism survives with its metric corrected.")
+elif P1 == "SUPPORTED":
+    print("\\nCMI rose and the produced Hindi held. Raw chrF++ did not fall here, so the\\n"
+          "earlier drop is attributed to the framework and quantisation change, not length.")
 else:
     print("\\nThe trade-off is NOT explained by training length alone. The run A / run B\\n"
           "drop must then owe something to the framework and quantisation change, and\\n"
@@ -1068,29 +1171,29 @@ def verdict_for(arm):
     if arm == "reference":
         return "control"
     r = FINAL[arm]
-    comp = (r.get("comparison") or {}).get("metrics", {}).get("chrf++")
+    comp = (r.get("comparison") or {}).get("metrics", {}).get(PRIMARY)
     if not comp:
         return "not compared"
     diff, ci, p = comp["diff"], comp["ci95"], comp["p"]
-    if diff >= THRESHOLD and ci[0] > 0 and p < 0.05:
+    if diff >= THRESHOLD_FINAL and ci[0] > 0 and p < 0.05:
         return "**better**"
-    if diff <= -THRESHOLD and ci[1] < 0 and (1 - p) < 0.05:
+    if diff <= -THRESHOLD_FINAL and ci[1] < 0 and (1 - p) < 0.05:
         return "**worse**"
     # An effect can be statistically detectable and still smaller than the threshold
     # the rule was registered with -- that is what the threshold is for. Calling it a
     # flat "null" would hide a real but small effect, so it gets its own label.
     detectable = (ci[0] > 0 or ci[1] < 0) and min(p, 1 - p) < 0.05
     if detectable:
-        return f"below threshold ({diff:+.2f} < {THRESHOLD})"
+        return f"below threshold ({diff:+.2f} < {THRESHOLD_FINAL})"
     if len(r["_seeds"]) == 1:
         return "not shown at 1 seed"
     return "null"
 
-METRICS = ["chrf++", "chrf++_norm", "bleu", "ter", "wer", "rouge_l"]
+METRICS = [PRIMARY, "chrf++_hi_norm", "chrf++", "chrf++_norm", "bleu", "ter", "wer", "rouge_l"]
 CM_FIELDS = [("CMI", "cmi_mean_all"), ("SPF", "switch_point_fraction"),
              ("M-index", "m_index")]
 COLS = (["Arm", "seeds"] + METRICS + ["spelling gap"] + [n for n, _ in CM_FIELDS] +
-        ["delta chrF++", "95% CI", "p", "verdict"])
+        [f"delta {PRIMARY}", "95% CI", "p", "verdict"])
 lines = ["| " + " | ".join(COLS) + " |", "|" + "---|" * len(COLS)]
 
 for arm in ["reference"] + [a for a in ORDER if a != "reference"]:
@@ -1102,7 +1205,7 @@ for arm in ["reference"] + [a for a in ORDER if a != "reference"]:
         # decoding across seeds produces, and it is a result, not a blank.
         cells.append(f"{m[k]['mean']:.3f} ± {std:.3f}" if std is not None
                      else f"{m[k]['mean']:.3f}")
-    cells.append(f"{m['chrf++_norm']['mean'] - m['chrf++']['mean']:+.3f}")
+    cells.append(f"{m['chrf++_hi_norm']['mean'] - m[PRIMARY]['mean']:+.3f}")
     for _, field in CM_FIELDS:
         v = cm_mean(CMF, arm, seeds, field)
         cells.append(f"{v:.2f}" if field == "cmi_mean_all" else f"{v:.4f}")
@@ -1134,8 +1237,8 @@ for f in pathlib.Path("runs").glob("*.json"):
 abl = sum(json.loads(f.read_text(encoding="utf-8")).get("gpu_hours") or 0
           for f in pathlib.Path("runs").glob("*m2-ablation*.json"))
 
-P2 = ("SUPPORTED" if FINAL["attn_only"]["metrics"]["chrf++"]["mean"] < ref_chrf
-      else "REFUTED")
+P2 = ("SUPPORTED" if FINAL["attn_only"]["metrics"][PRIMARY]["mean"]
+      < FINAL["reference"]["metrics"][PRIMARY]["mean"] else "REFUTED")
 
 report = {
     "issue": "298-74",
@@ -1143,7 +1246,10 @@ report = {
     "head_commit": HEAD,
     "gpu": GPU, "profile": PROFILE, "effective_batch": BSZ * ACCUM,
     "stage1_seed": STAGE1_SEED, "promoted": promoted, "stage2_arms": STAGE2,
-    "threshold_chrf": THRESHOLD,
+    "primary_metric": PRIMARY,
+    "metric_validity": V,
+    "promotion_threshold": THRESHOLD,
+    "verdict_threshold": THRESHOLD_FINAL,
     "predictions": {"P1_epochs_curve": P1, "P2_attention_only": P2},
     "epochs_curve": curve,
     "arms": {a: {"seeds": FINAL[a]["_seeds"], "metrics": FINAL[a]["metrics"],
@@ -1161,29 +1267,36 @@ pathlib.Path("reports/ablation_m2.json").write_text(
 pathlib.Path("reports/ablation_m2.md").write_text(f"""# M2 ablation — what in the recipe did the work
 
 Generated by `notebooks/m2_ablation_study.ipynb` at commit `{HEAD[:12]}` on {GPU}.
-Promotion threshold **{THRESHOLD} chrF++**, frozen before any arm ran
-(`out/ablation_preregistration.json`).
+Primary metric **{PRIMARY}** (registered {PREREG['metric_registered']},
+`reports/metric_registration_2026-12-01.md`); validity on this corpus: CEILING
+{V['ceiling']:.3f} vs SHUFFLE {V['shuffle']:.3f}, **{'ACCEPTED' if V['accepted'] else 'REJECTED'}**.
+Promotion threshold **{THRESHOLD}** (the rule's floor, frozen before any arm ran,
+`out/ablation_preregistration.json`); verdict threshold **{THRESHOLD_FINAL}** = max(1.0, 2 x
+the reference arm's seed std on {PRIMARY}), computed before any verdict
+(`out/ablation_verdict_threshold.json`).
 
 {TABLE}
 
-`spelling gap` is normalised chrF++ minus raw chrF++: how much of the remaining error is
-orthographic variation rather than meaning. `delta chrF++` is a paired bootstrap against
-the reference arm over the same test items, 1000 samples, seed 12345.
+`spelling gap` is normalised {PRIMARY} minus raw {PRIMARY}: how much of the remaining error
+on the produced material is orthographic variation rather than meaning. `delta {PRIMARY}`
+is a paired bootstrap against the reference arm over the same test items, 1000 samples,
+seed 12345. Raw chrF++ is shown for continuity with Workbook 2; on this corpus untouched
+English scores 62.15 on it, so it is not a ranking.
 
 ## Pre-registered predictions
 
 | | Claim | Outcome |
 |---|---|---|
-| P1 | CMI rises and chrF++ falls with training length, one recipe held fixed | **{P1}** |
-| P2 | attention-only scores below all seven projections | **{P2}** |
+| P1 | CMI rises with training length and {PRIMARY} does not fall, one recipe held fixed | **{P1}** |
+| P2 | attention-only scores below all seven projections on {PRIMARY} | **{P2}** |
 
 ## Epochs curve
 
-| epochs | chrF++ | CMI |
-|---:|---:|---:|
-""" + "\\n".join(f"| {p['epochs']} | {p['chrf']:.3f} | {p['cmi']:.2f} |" for p in curve) +
+| epochs | {PRIMARY} | raw chrF++ | CMI |
+|---:|---:|---:|---:|
+""" + "\\n".join(f"| {p['epochs']} | {p['primary']:.3f} | {p['chrf']:.3f} | {p['cmi']:.2f} |" for p in curve) +
 f"""
-| *human references* | — | *{HUMAN_CMI:.2f}* |
+| *human references* | — | — | *{HUMAN_CMI:.2f}* |
 
 ![epochs curve](figures/fig_ablation_epochs_curve.png)
 
@@ -1210,6 +1323,7 @@ if PERSIST:
     copied = 0
     for folder, pattern in (("out", "abl.*.txt"),
                             ("out", "ablation_preregistration.json"),
+                            ("out", "ablation_verdict_threshold.json"),
                             ("reports", "ablation_m2.*"),
                             ("reports/figures", "fig_ablation_*.png"),
                             ("results", "ablation.jsonl"),

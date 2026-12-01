@@ -356,3 +356,34 @@ def test_a_borrowed_tokenizer_is_verified_before_its_burden_is_reused():
     src = "\n".join(_code_cells(nb))
     assert "shares" in src and "input_ids" in src, (
         "a borrowed burden must be justified by comparing token ids at run time")
+
+
+def test_the_ablation_promotes_on_the_registered_primary_at_the_rules_floor():
+    """2026-12-01: the primary became chrf++_hi and no control seed spread exists on it,
+    so the promotion threshold is null_threshold(None) and the verdict threshold is
+    derived from the reference arm's three seeds. Pre-registration, first training,
+    the verdict threshold and the first verdict have to sit on the page in that order."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("run_eval", ROOT / "evaluation" / "run_eval.py")
+    ev = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(ev)
+    except ImportError:
+        pytest.skip("sacrebleu not installed")
+    assert ev.DECISION_RULE["metric"] == "chrf++_hi"
+
+    gen = (ROOT / "scripts" / "build_ablation_notebook.py").read_text(encoding="utf-8")
+    assert 'PRIMARY = "chrf++_hi"' in gen
+    assert '"promotion_threshold": 1.0,' in gen and ev.null_threshold(None) == 1.0
+
+    cells = json.loads(ABLATION.read_text(encoding="utf-8"))["cells"]
+    sources = ["".join(c["source"]) for c in cells]
+    prereg = next(i for i, s in enumerate(sources)
+                  if "ablation_preregistration.json" in s and "write_text" in s)
+    first_train = next(i for i, s in enumerate(sources) if "train_arm(arm, STAGE1_SEED)" in s)
+    verdict_thr = next(i for i, s in enumerate(sources)
+                       if "THRESHOLD_FINAL = round(max(1.0, 2 * ref_std), 3)" in s)
+    first_verdict = next(i for i, s in enumerate(sources) if "def verdict_for(arm)" in s)
+    p1 = next(i for i, s in enumerate(sources) if 'P1 = "SUPPORTED"' in s)
+    assert prereg < first_train < verdict_thr < min(first_verdict, p1)
+    assert "metric_validity" in _ablation_source(), "the report must carry the validity verdict"
