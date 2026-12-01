@@ -1054,13 +1054,13 @@ SHUF_ROW.update({"chrf++": SHUF_RAW, "chrf++_hi": SHUF_HI})
 # reader can see the two orderings disagree, which on this corpus they do.
 cols = ["chrf++_hi", "chrf++", "vs_floor", "copy_rate", "bleu", "ter", "cmi", "spf",
         "spelling_gap_hi", "per_byte_nll", "burden"]
-hdr = f"{'system':<16}" + "".join(f"{c:>13}" for c in cols)
+hdr = f"{'system':<16}" + "".join(f"{c:>16}" for c in cols)
 print(hdr); print("-" * len(hdr))
 rows_all = list(SCORES.items()) + [("** FLOOR **", FLOOR_ROW)]
 if VALIDITY:
     rows_all.append(("** SHUFFLE **", SHUF_ROW))
 for label, s in sorted(rows_all, key=lambda kv: -kv[1]["chrf++_hi"]):
-    print(f"{label:<16}" + "".join(f"{s[c]:>13.3f}" for c in cols))
+    print(f"{label:<16}" + "".join(f"{s[c]:>16.3f}" for c in cols))
 
 below = [l for l, s in SCORES.items() if s["vs_floor"] < 0]
 print(f"\\n{len(below)} of {len(SCORES)} backbones score below the do-nothing floor on raw chrF++"
