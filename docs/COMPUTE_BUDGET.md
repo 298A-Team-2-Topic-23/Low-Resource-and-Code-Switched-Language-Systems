@@ -96,6 +96,9 @@ subsection follows here any more.
 | 2026-11-11 | model2-qlora ×3 | 13/42/1337 | A100-SXM4-40GB | **bf16, NF4 double** | 1.277 | **the §4.1 recipe as written**, 3 epochs, 351 steps each |
 | 2026-11-11 | model2-qlora-0shot ×3 | 13/42/1337 | A100-SXM4-40GB | bf16 | 0.099 | chrF++ 51.683 ± 1.154, 0 Devanagari |
 
+*Note, 2026-12-01:* the chrF++ figures in this table (57.808, 51.683) are raw chrF++, whose
+do-nothing floor on this test set is 62.15. See [`reports/metric_registration_2026-12-01.md`](../reports/metric_registration_2026-12-01.md).
+
 T4 rows dated 2026-10-22 and the 2026-11-11 smoke row are **smoke tests with a 0.5B
 stand-in. None of them is a reportable result.** Their purpose was to prove the path executes on CUDA, including the
 4-bit NF4 quantised branch, which cannot be tested on the team's Apple Silicon machines.

@@ -50,7 +50,7 @@ days on any node on that path lands on the demo.
 | Free-tier GPU is too slow for three seeds of a 7B model | High / medium | One M2 seed takes more than a session | The Colab notebook already persists finished seeds; reduce to a 4B-class backbone only as the plan's stated last resort, never below three seeds for reported results | Sarvesh |
 | Zero-shot output in the wrong script | Observed / medium | The 0-shot smoke run produced Devanagari in 13 of 48 outputs | Count it as a failure-taxonomy category rather than filter it; compare against 5-shot, which produced none | Sarvesh |
 | Back-translation leaks the test set | Medium / high | HinGE's English comes from the IIT Bombay corpus, which is part of Samanantar | Run the contamination check before any synthetic data is generated (298-58, 9 Nov) | Yash |
-| Model scripts disagree on the default backbone | Low / medium | A command-line run omits `--model` | `generate_zeroshot.py` defaults to Qwen3-8B and `train_qlora.py` to Qwen2.5-7B-Instruct; the Colab notebook passes Qwen2.5-7B-Instruct to both, so the planned runs agree. Align the defaults when either script is next touched | Sarvesh |
+| Model scripts disagree on the default backbone | Low / medium | A command-line run omits `--model` | `generate_zeroshot.py` defaults to Qwen3-8B and `train_qlora.py` to Qwen2.5-7B-Instruct; the Colab notebook passes Qwen2.5-7B-Instruct to both, so the planned runs agree. Align the defaults when either script is next touched. Aligned 2026-12-01 on branch jenil/298-24-zeroshot-default | Sarvesh |
 
 ---
 

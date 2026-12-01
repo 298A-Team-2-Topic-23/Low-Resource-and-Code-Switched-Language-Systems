@@ -16,6 +16,8 @@ before you run it*. So, stated here and on the page itself:
     run, which scores differently (chrF++ 51.683 against this one's 57.808) and
     code-switches considerably more. The page says so. Do not quote a number from
     this demo as the project's M2 result.
+    Both are raw chrF++; the do-nothing floor on this test set is 62.15 (see
+    reports/metric_registration_2026-12-01.md).
 
 What the audience sees, for a sentence they choose:
 

@@ -127,6 +127,8 @@ not search for a metric or subset on which M3 happens to win.
   moved away (§4.5). A chrF++ win and a code-switching win are not the same event, which
   strengthens the case for §4.4's two metric families and weakens any reading of the ladder on
   chrF++ alone.
+
+*Post-submission note, 2026-12-01.* The chrF++ figures quoted above are raw chrF++, whose do-nothing floor on the HinGE test set is 62.15 (the untouched English source); a human translator scores 33.90, so raw chrF++ ranks English retention as much as quality. On the primary metric registered that day, chrF++_hi, the MLX it500 M2 (raw 57.808) scores 8.15, below the shuffle anchor of 9.42; the three-epoch M2 (raw 51.683) has not been scored on it, because its generations were not kept, and the M2 ablation's reference arm will be that measurement. The text above is the submitted record and is unchanged. See [`metric_registration_2026-12-01.md`](../../reports/metric_registration_2026-12-01.md).
 - **The baseline gate can only be partly met.** Row 3 of Gahoi et al.'s Table 2 depends on an
   unreleased dictionary, so the reproduction is judged against rows 1 and 2. The MixMT test set
   it names was never released at all (§3.2, carry-forward).

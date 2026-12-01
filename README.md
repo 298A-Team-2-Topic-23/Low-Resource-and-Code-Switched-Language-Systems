@@ -324,10 +324,14 @@ cost concentrates in longer Hindi-specific words: `shukriya` 3.33, `chahiye` 2.7
 ## Evaluation design
 
 Metrics were fixed **in writing before any result was produced**, and are not changed afterwards.
+*Note, 2026-12-01:* the primary metric was changed once, on 2026-12-01, because raw chrF++ was shown to
+rank English retention (the untouched English source scores 62.15 on the HinGE test set, a human
+translator 33.90); the reason and the rule are in [`reports/metric_registration_2026-12-01.md`](reports/metric_registration_2026-12-01.md).
 
 | Metric | Scale | Role | Why |
 |---|---|---|---|
-| **chrF++** | 0–100 | **primary** | character n-grams plus word bigrams; tolerant of Romanized spelling variation in a way BLEU is not |
+| **chrF++_hi** | 0–100 | **primary** (registered 2026-12-01) | chrF++ over what the system produced: tokens retained from the English source are masked from hypothesis and references, so untouched English scores 0; carries its own validity rule (CEILING > SHUFFLE, ACCEPTED on HinGE, 24.31 vs 9.42). [Record](reports/metric_registration_2026-12-01.md) |
+| **chrF++** | 0–100 | primary until 2026-12-01; still reported, read only against its floor | character n-grams plus word bigrams; tolerant of Romanized spelling variation in a way BLEU is not |
 | chrF++ (normalised) | 0–100 | secondary | chrF++ after collapsing spelling variants; **the raw-vs-normalised gap is itself evidence of orthographic instability** |
 | BLEU | 0–100 | secondary | comparability only; expected to be pessimistic here |
 | ROUGE-L | 0–1 | secondary | to compare against Gahoi et al. (2022), Table 2 |
@@ -445,11 +449,13 @@ line-count mismatch exits with an error instead of producing a quietly wrong sco
 
 ```bash
 # single system
-python evaluation/run_eval.py --hyp out/m1.0shot.txt --ref data/test.hinglish.txt --system "Model 1 zero-shot"
+python evaluation/run_eval.py --hyp out/m1.0shot.txt --ref-jsonl data/sft/hinge/test_references.jsonl --system "Model 1 zero-shot"
 
 # three seeds -> mean ± std, appended to a results file
 python evaluation/run_eval.py --hyp out/m2.s1.txt out/m2.s2.txt out/m2.s3.txt \
-  --ref data/test.hinglish.txt --system "Model 2 QLoRA" --out results/results.jsonl
+  --ref-jsonl data/sft/hinge/test_references.jsonl --system "Model 2 QLoRA" --out results/results.jsonl
+
+# --ref-jsonl carries the sources, which the primary (chrF++_hi) needs; --ref runs report no primary
 
 # the comparison table for the report
 python evaluation/run_eval.py --report results/results.jsonl
@@ -535,19 +541,21 @@ Exit codes: `0` ok · `2` bad input · `3` leakage gate halted · `4` degenerate
 | Data pipeline, four stages + leakage gate | **Done** · run on the real corpus | PRs #18 and #21 · [`data_statistics.json`](reports/data_statistics.json) |
 | HinGE train / dev / test splits | **Done** · gate passed | [`hinge_split_manifest.json`](data/processed/manifests/hinge_split_manifest.json) |
 | Datasheet and licence review | **Done** · HinGE licence still unresolved | [`docs/datasheet.md`](docs/datasheet.md) |
-| Tokenizer fertility and burden | **Done** on a synthetic slice · real-slice re-run open | [`reports/spelling_variance.md`](reports/spelling_variance.md) |
-| Evaluation harness | **Done** · bootstrap significance not built yet | [`evaluation/run_eval.py`](evaluation/run_eval.py) |
+| Tokenizer fertility and burden | **Done** on a synthetic slice · real-slice re-run open. *2026-12-01:* done on the real HinGE test set (197 sources, four backbones) | [`reports/spelling_variance.md`](reports/spelling_variance.md) · [`tokenizer study`](results/tokenizer_study_20261201T102501Z/README.md) |
+| Evaluation harness | **Done** · bootstrap significance not built yet. *2026-12-01:* bootstrap significance is built (`paired_bootstrap`, `--vs-hyp`, `--compare`, `--ladder`); primary re-registered as chrF++_hi | [`evaluation/run_eval.py`](evaluation/run_eval.py) · [record](reports/metric_registration_2026-12-01.md) |
 | Human-evaluation tooling and pilot inputs | **Done** · pilot scoring pending | [`human_eval/`](human_eval) |
 | Gold evaluation set (800 items) | Schema, guidelines and validator · **0 of 800 items written** | [`data/goldtestset/`](data/goldtestset) |
-| M1 zero-shot | Script exists · **no scored run yet** | [`models/generate_zeroshot.py`](models/generate_zeroshot.py) |
+| M1 zero-shot | Script exists · **no scored run yet**. *2026-12-01:* three seeds scored on raw chrF++ (40.666 ± 0.000); one MLX zero-shot file re-scored on chrF++_hi, 12.91 | [`models/generate_zeroshot.py`](models/generate_zeroshot.py) · [`results.jsonl`](results/results.jsonl) |
 | Baseline reproduction | Not run | — |
-| M2 QLoRA | Not started | — |
+| M2 QLoRA | Not started. *2026-12-01:* three seeds on raw chrF++ (51.683 ± 1.154); not yet scored on the primary, because those generations were not kept | [`results.jsonl`](results/results.jsonl) · [record](reports/metric_registration_2026-12-01.md) |
 | M3, M4, serving and web interface | Planned for 298B | — |
 
 **Compute:** a hard cap of 165 GPU-hours, 145 for training (the abstract's figure) and 20 for
 inference and evaluation, with 154 planned ([298-72](docs/COMPUTE_BUDGET.md), amending
 [§2.3](docs/workbook1/section_2_3_2_4.md)), on single 40GB-class GPUs, one job per GPU. No
 training run is logged yet; `python common/repro.py --summary runs/` prints the running total.
+*Note, 2026-12-01:* 3.04 of 165 GPU-hours used (34 runs, 1.8% of the cap), from
+`python common/repro.py --summary runs/`.
 
 **Schedule:** Workbook 1 sits in Cycle 2 (28 Sep–12 Oct 2026), and its critical path runs
 pipeline → EDA → assembly → submission.
@@ -579,6 +587,8 @@ otherwise reach a report unchallenged.
   `Qwen/Qwen2.5-7B-Instruct`, the tokenizer the fertility numbers were measured on.
   `models/generate_zeroshot.py` still defaults to `Qwen/Qwen3-8B` without
   `enable_thinking=False`, and Qwen3 reasons by default. This has to be fixed before any M1 run.
+  *Resolved 2026-12-01* on branch `jenil/298-24-zeroshot-default`: the default is now
+  `Qwen/Qwen2.5-7B-Instruct` and the template is always rendered with `enable_thinking=False`.
 - **Fertility has not been measured on the real corpus yet.** The 1.501 vs 1.024 comparison
   comes from a synthetic slice; the real HinGE splits now exist, so the real slices are next.
 - **The variant lexicon merges some different words.** `kaha` ("said") sits in the *kahan*
@@ -590,8 +600,13 @@ otherwise reach a report unchallenged.
   3 of the 72 lexicon groups. The dominant Hinglish pattern is vowel *deletion* (`nhi`, `kr`,
   `gya`), which vowel-lengthening rules cannot catch. No normalised number is reported until
   lexicon-based normalisation replaces it.
+  *Resolved (note dated 2026-12-01):* the lexicon lookup now collapses 72 of 72 groups and
+  100% of non-canonical occurrences in the top 15 real-corpus groups; see
+  [`reports/normalisation_audit.md`](reports/normalisation_audit.md).
 - **Bootstrap significance (1,000 resamples) is specified but not implemented** in
   `run_eval.py`.
+  *Resolved (note dated 2026-12-01):* `paired_bootstrap`, `--vs-hyp`, `--compare` and
+  `--ladder` implement it.
 - **The gold set is empty.** Authoring waits on the 50-item pilot's agreement result.
 
 ---

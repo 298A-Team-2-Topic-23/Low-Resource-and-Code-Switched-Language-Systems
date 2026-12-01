@@ -128,6 +128,8 @@ The check runs before anything is built on a corpus, so this cost nothing downst
 result is measured on one corpus of one register**; the further 24,000 pairs in PHINC and
 Trilingual are fetched and validated but unused until M4 in 298B.
 
+*Post-submission note, 2026-12-01.* The chrF++ figures quoted above are raw chrF++, whose do-nothing floor on the HinGE test set is 62.15 (the untouched English source); a human translator scores 33.90, so raw chrF++ ranks English retention as much as quality. On the primary metric registered that day, chrF++_hi, the MLX it500 M2 (raw 57.808) scores 8.15, below the shuffle anchor of 9.42; the three-epoch M2 (raw 51.683) has not been scored on it, because its generations were not kept, and the M2 ablation's reference arm will be that measurement. The text above is the submitted record and is unchanged. See [`metric_registration_2026-12-01.md`](../../reports/metric_registration_2026-12-01.md).
+
 HinGE's English side is largely administrative and encyclopaedic — legislative text, software
 strings, government prose. It under-represents the conversational register in which Hinglish is
 most used, so a system trained on it and deployed on chat would be weakest exactly where real
