@@ -38,7 +38,8 @@ template ignores.
 Then score it with Shibin's harness (298-14):
 
   python evaluation/run_eval.py --hyp out/m1.0shot.txt \
-      --ref data/test.hinglish.txt --system "Model 1 zero-shot"
+      --ref-jsonl data/sft/hinge/test_references.jsonl --system "Model 1 zero-shot"
+  # --ref-jsonl carries the English sources the primary (chrF++_hi) needs
 
 Three things this gets right that are easy to get wrong
 ------------------------------------------------------

@@ -34,8 +34,9 @@ Then generate and score with the existing tools:
 
   python models/generate_zeroshot.py --src data/test.en.txt --out out/m2.s13.txt \
       --adapter out/m2-seed13 --seed 13
-  python evaluation/run_eval.py --hyp out/m2.s13.txt --ref data/test.hinglish.txt \
+  python evaluation/run_eval.py --hyp out/m2.s13.txt --ref-jsonl data/sft/hinge/test_references.jsonl \
       --system "Model 2 QLoRA"
+  # --ref-jsonl carries the English sources the primary (chrF++_hi) needs
 
 RUN ON A GPU 11 November 2026: Tesla T4, bitsandbytes 0.50.2, nf4-double, fp16,
 30 steps on a 0.5B stand-in, status ok -- runs/20261111T205200Z_model2-qlora_seed13.json.

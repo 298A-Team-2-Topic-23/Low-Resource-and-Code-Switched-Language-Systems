@@ -72,6 +72,10 @@ chrF++ remains this project's primary metric on its own evaluation sets, and §4
 revised: BLEU was already committed there as a secondary metric "for comparability with prior
 machine-translation work".
 
+> **Note, 2026-12-01.** The project's primary on its own sets is chrF++_hi since 2026-12-01. The
+> baseline reproduction is unaffected: MixMT is single-reference and is compared with Gahoi et
+> al. on ROUGE-L and WER. Record: [`metric_registration_2026-12-01.md`](../reports/metric_registration_2026-12-01.md).
+
 ## 4. The caveat that must travel with any number we report
 
 **Our 960-turn test split may not be byte-identical to the shared task's scored test set.**

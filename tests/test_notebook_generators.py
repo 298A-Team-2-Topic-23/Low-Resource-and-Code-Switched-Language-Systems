@@ -31,6 +31,7 @@ ROOT = Path(__file__).resolve().parent.parent
 GENERATORS = [
     ("scripts/build_ablation_notebook.py", "notebooks/m2_ablation_study.ipynb"),
     ("scripts/build_tokenizer_study_notebook.py", "notebooks/tokenizer_root_cause_study.ipynb"),
+    ("scripts/build_colab_notebook.py", "notebooks/m1_m2_colab.ipynb"),
 ]
 
 

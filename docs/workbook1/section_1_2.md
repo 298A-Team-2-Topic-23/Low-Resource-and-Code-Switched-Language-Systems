@@ -70,6 +70,11 @@ These were chosen and justified in writing **before any result was produced**, a
 are not to be changed afterwards. Changing the primary metric after seeing results
 invalidates the comparison.
 
+> **Note, 2026-12-01.** The primary was changed once, on 2026-12-01, after untouched English
+> scored 62.15 raw chrF++ against a human translator's 33.90. The replacement, chrF++_hi, was
+> registered with a validity rule before any system was scored on it, raw figures are kept
+> beside it, and the record names this as a departure. Record: [`metric_registration_2026-12-01.md`](../../reports/metric_registration_2026-12-01.md).
+
 ## 1.2.5 Requirements not yet satisfied
 
 Stated here rather than discovered at assessment. Each is tracked with an owner.

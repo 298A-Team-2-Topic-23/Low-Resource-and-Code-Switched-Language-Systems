@@ -34,6 +34,9 @@ between two arms can only come from the arm.
 | Testing | `pytest` | `tests/` | 27 test modules; **301 tests pass and 4 skip** on this branch with 298-53 and 298-54 merged. The CPU paths of every trainer are covered, including argument handling, prompt assembly and completion-only label masking in `tests/test_train_qlora.py` |
 | Version control and tracking | GitHub, Linear | repository, board | Every commit names its issue with `Closes 298-NN` or `Refs 298-NN` |
 
+> **Note, 2026-12-01.** The Evaluation row's "the primary metric" was raw chrF++ when written;
+> since 2026-12-01 the primary is chrF++_hi, computed by the same `sacrebleu==2.6.0`. Record: [`metric_registration_2026-12-01.md`](../../reports/metric_registration_2026-12-01.md).
+
 The backbone for every arm except the baseline is `Qwen/Qwen2.5-7B-Instruct`, adopted in section
 1.4: 7.62B parameters, a 152,064-token vocabulary, 15.2 GB in bf16 and about 3.8 GB at 4 bits. One
 backbone across arms is requirement AI-9. The baseline uses `facebook/mbart-large-cc25`, the
