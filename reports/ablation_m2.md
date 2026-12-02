@@ -89,7 +89,7 @@ recorded below as a departure, and the notebook now estimates from the seed-42 r
   vs 25.55; epochs_016 9.89 vs 10.06; epochs_1 20.42 vs 21.29). P1 was judged on the seed-42
   values; it holds on the means too (9.89 < 20.42 < 25.45). The generator now uses the mean
   in both places.
-- **Where the generations are.** The 21 hypothesis files (`abl.<arm>.s<seed>.txt`, 197
+- **Where the generations are.** The 15 hypothesis files (`abl.<arm>.s<seed>.txt`, 197
   lines each) were written to `/content/drive/MyDrive/lrcs-ablation/hyps/` on the runner's
   Drive, outside the banked folder. They are kept under
   `results/ablation_20261202T101212Z/hyps/` so the arms can be re-scored on any future

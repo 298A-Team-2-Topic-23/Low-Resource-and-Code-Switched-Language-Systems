@@ -19,7 +19,7 @@ bootstraps are the 14 rows of `results/ablation.jsonl`; GPU-hours are the 31 run
 | `as_produced/ablation_m2.md` | the report exactly as the notebook wrote it, with the mislabelled delta/CI/p columns |
 | `codemix/codemix_<arm>.json` | CMI, switch-point fraction, M-index per arm-seed, plus the human target and English floor |
 | `curves/<arm>.s<seed>.loss_curve.json` | train and validation loss per arm-seed (15 files) |
-| `hyps/abl.<arm>.s<seed>.txt` | the 197 test hypotheses per arm-seed, 21 files — the generations the committed 2026-11-11 M2 did not keep |
+| `hyps/abl.<arm>.s<seed>.txt` | the 197 test hypotheses per arm-seed, 15 files (12 stage-2 arm-seeds + 3 single-seed arms) — the generations the committed 2026-11-11 M2 did not keep |
 | `m2_ablation_study.executed.ipynb` | every cell output, including the promotion table and the budget gate's 4.0 GPU-h estimate |
 
 ## Headline, on the registered primary chrf++_hi
