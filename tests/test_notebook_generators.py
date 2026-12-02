@@ -415,3 +415,30 @@ def test_h2_prime_is_registered_with_the_other_rules_before_any_model_loads():
     assert scoring < h2p
     # H2' judges nothing when the metric is rejected.
     assert 'not VALIDITY["accepted"]' in sources[h2p] and "NOT JUDGED" in sources[h2p]
+
+
+@pytest.mark.parametrize("generator, committed", GENERATORS)
+def test_every_script_flag_a_notebook_passes_exists_in_that_script(generator, committed):
+    """A notebook call like `scripts/validate_raw.py --input X` fails forty minutes into a
+    paid GPU session if the script dropped --input months earlier. That happened to the
+    ablation notebook on 2026-12-02 (validate_raw lost --input in bd25d12). This test
+    runs each called script with --help and checks every flag the notebook passes is in
+    it. It cannot check values, only that the flag is still spelled by the script."""
+    import re
+    nb = json.loads((ROOT / committed).read_text(encoding="utf-8"))
+    pattern = re.compile(r'"((?:scripts|models|evaluation)/[a-z_]+\.py)"((?:,\s*"[^"]*")*)')
+    calls = {}
+    for src in _code_cells(nb):
+        for m in pattern.finditer(src):
+            calls.setdefault(m.group(1), set()).update(re.findall(r'"(--[a-z-]+)"', m.group(2)))
+    assert calls, f"{committed} calls no repository script by path; the pattern may have drifted"
+    stale = {}
+    for script, flags in sorted(calls.items()):
+        assert (ROOT / script).exists(), f"{committed} calls {script}, which does not exist"
+        r = subprocess.run([sys.executable, str(ROOT / script), "--help"],
+                           capture_output=True, text=True, cwd=ROOT)
+        helptext = r.stdout + r.stderr
+        missing = sorted(f for f in flags if f not in helptext)
+        if missing:
+            stale[script] = missing
+    assert not stale, f"{committed} passes flags its scripts no longer take: {stale}"
