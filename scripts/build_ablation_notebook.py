@@ -365,7 +365,9 @@ assert sh([sys.executable, "scripts/fetch_data.py", "--only", "hinge"]) == 0
 import shutil as _sh
 _sh.copy("data/raw/hinge/HinGE.csv", "data/raw/hinge.csv")
 
-assert sh([sys.executable, "scripts/validate_raw.py", "--input", "data/raw/hinge.csv"]) == 0
+# validate_raw reads data/raw/hinge/HinGE.csv itself and selects the corpus with --only;
+# it has had no --input flag since bd25d12. The Colab notebook makes the same call.
+assert sh([sys.executable, "scripts/validate_raw.py", "--only", "hinge"]) == 0
 assert sh([sys.executable, "scripts/run_pipeline.py",
            "--input", "data/raw/hinge.csv", "--seed", 42]) == 0
 assert sh([sys.executable, "scripts/build_sft_data.py"]) == 0
