@@ -1,0 +1,60 @@
+{
+  "issue": "298-74",
+  "registered_before_any_arm_ran": true,
+  "primary_metric": "chrf++_hi",
+  "metric_registered": "2026-12-01",
+  "metric_record": "reports/metric_registration_2026-12-01.md",
+  "derived_from": {
+    "rule": "evaluation/run_eval.py DECISION_RULE, registered 2026-11-11 (298-79)",
+    "control_spread_on_primary": null,
+    "why_none": "the committed three-seed M2 generations for seeds 13 and 1337 were not kept, so no seed spread exists on chrf++_hi; a spread on raw chrF++ is not transferable to a metric with a different scale",
+    "superseded_chrf_control": {
+      "metric": "chrf++",
+      "mean": 51.683,
+      "seed_std": 1.154,
+      "threshold_it_gave": 2.308,
+      "source": "results/results.jsonl, three committed A100 seeds"
+    },
+    "departure_from_298_79": "298-79 takes the seed spread from M1, never from the rung being judged. Every arm here is an M2 variant, so the control is the reference arm. Recorded as a departure, as is the fallback to the rule's floor."
+  },
+  "promotion_threshold": 1.0,
+  "promotion_threshold_source": "null_threshold(None): the rule's floor, no control spread on the primary",
+  "verdict_threshold": "max(1.0, 2 x the reference arm's seed std on chrf++_hi over seeds 42/13/1337), computed in section 9 after stage 2 and before any verdict",
+  "promotion_means": "an arm clearing the threshold at one seed earns two more seeds. Promotion is a budget decision, not a finding. A non-promoted arm is reported as 'not shown to matter at one seed', never as 'no effect'.",
+  "stage2_seeds": [
+    13,
+    1337
+  ],
+  "stage1_seed": 42,
+  "stage2_budget_gpu_h": 5.0,
+  "stage2_budget_note": "a soft cap on stage 2 only. Exceeding it does not change the threshold or drop an arm from the table -- it stops the cell and asks, so that spending seven GPU-hours is a decision somebody made rather than one that happened.",
+  "gpu_h_per_full_arm_seed": 0.5,
+  "bootstrap": {
+    "samples": 1000,
+    "seed": 12345
+  },
+  "predictions": {
+    "P1_epochs_curve": {
+      "claim": "CMI(0.16) < CMI(1) < CMI(3) and chrf++_hi(3) >= chrf++_hi(0.16) - verdict threshold",
+      "because": "reports/m1_m2_comparison.md attributed the raw chrF++ drop to the model learning to restructure into Hindi; the 2026-12-01 study says raw chrF++ was paying for copied English, so the drop should vanish on the produced material",
+      "refuted_if": "CMI is non-monotonic across the three epoch points, or chrf++_hi falls from 0.16 to 3 epochs by more than the verdict threshold",
+      "diagnostic": "raw chrf++ across the same points, reported, not judged",
+      "prior_uncontrolled_observation": {
+        "cmi_016ep": 11.88,
+        "cmi_3ep": 24.78,
+        "human_cmi": 25.86,
+        "raw_chrf_016ep": 57.808,
+        "raw_chrf_3ep": 51.683,
+        "chrf_hi_016ep_runA": 8.147,
+        "chrf_hi_shuffle_anchor": 9.416,
+        "chrf_hi_3ep": null,
+        "caveat": "those two runs differed in framework and quantisation too"
+      }
+    },
+    "P2_attention_only": {
+      "claim": "attn_only scores below the reference on chrf++_hi",
+      "because": "section 4.1 asserts attention-only underperforms on generation",
+      "refuted_if": "attn_only scores at or above the reference"
+    }
+  }
+}

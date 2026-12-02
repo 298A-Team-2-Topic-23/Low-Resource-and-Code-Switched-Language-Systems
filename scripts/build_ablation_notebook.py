@@ -937,12 +937,29 @@ for r in rows:
           f"{r['cmi']:>8.2f}   {'YES' if r['promoted'] else '--'}")
 print(f"\\nthreshold {THRESHOLD} {PRIMARY} (the rule's floor, frozen before stage 1)")
 print(f"promoted: {promoted or 'none -- no arm moved the primary by 1.0 at one seed'}")
+# The pre-registered rate is an A100 prior. The estimate that gates stage 2 uses what
+# each arm actually cost at seed 42 on *this* GPU, read from its run record: on the L4
+# of 2026-12-02 a full arm-seed cost 1.16 GPU-h against the 0.5 prior, the estimate
+# said 4.0, stage 2 cost 5.4 and the soft cap was crossed without the cell asking.
 RATE = PREREG["gpu_h_per_full_arm_seed"]
+
+def arm_cost(arm, seed=STAGE1_SEED):
+    """GPU-hours this arm cost at `seed` in this session, from its run record; the
+    pre-registered prior when the record is missing (a resumed session, say)."""
+    recs = sorted(pathlib.Path("runs").glob(f"*_m2-ablation-{arm}_seed{seed}.json"))
+    if not recs:
+        return RATE
+    return json.loads(recs[-1].read_text(encoding="utf-8")).get("gpu_hours") or RATE
+
+MEASURED = {arm: arm_cost(arm) for arm in ARMS}
 # The control is always re-run at the other two seeds: without three reference seeds
 # there is no error bar for a promoted arm to be compared against.
-STAGE2_EST = (len(promoted) + 1) * len(PREREG["stage2_seeds"]) * RATE
+STAGE2_EST = sum(MEASURED[a] for a in ["reference"] + promoted) * len(PREREG["stage2_seeds"])
+print(f"measured at seed {STAGE1_SEED} on {GPU}: "
+      + ", ".join(f"{a} {MEASURED[a]:.2f}" for a in ARMS) + " GPU-h "
+      f"(pre-registered prior {RATE} per full arm-seed)")
 print(f"stage 2 estimate: {len(promoted)} promoted + 1 control, "
-      f"x{len(PREREG['stage2_seeds'])} seeds x {RATE} = ~{STAGE2_EST:.1f} GPU-h "
+      f"x{len(PREREG['stage2_seeds'])} seeds at measured cost = ~{STAGE2_EST:.1f} GPU-h "
       f"(soft budget {PREREG['stage2_budget_gpu_h']})")
 ''')
 
@@ -974,10 +991,10 @@ code('''
 STAGE2 = ["reference"] + [a for a in ORDER if a in promoted]
 OVERRIDE_BUDGET = False      # set True to spend past the pre-registered soft budget
 
-est = len(STAGE2) * len(PREREG["stage2_seeds"]) * RATE
+est = sum(MEASURED[a] for a in STAGE2) * len(PREREG["stage2_seeds"])
 print("stage 2:", STAGE2, "at seeds", PREREG["stage2_seeds"])
-print(f"estimated {est:.1f} GPU-h against a soft budget of "
-      f"{PREREG['stage2_budget_gpu_h']}")
+print(f"estimated {est:.1f} GPU-h at this GPU's measured seed-{STAGE1_SEED} cost, "
+      f"against a soft budget of {PREREG['stage2_budget_gpu_h']}")
 
 assert est <= PREREG["stage2_budget_gpu_h"] or OVERRIDE_BUDGET, (
     f"stage 2 would cost about {est:.1f} GPU-h, over the {PREREG['stage2_budget_gpu_h']} "
@@ -1049,7 +1066,7 @@ EPOCH_ARMS = [("epochs_016", 0.16), ("epochs_1", 1.0), ("reference", 3.0)]
 curve = [{"epochs": e,
           "primary": FINAL[a]["metrics"][PRIMARY]["mean"],
           "chrf": FINAL[a]["metrics"]["chrf++"]["mean"],     # raw, the diagnostic
-          "cmi": cmi_of(CMF, a, STAGE1_SEED),
+          "cmi": cm_mean(CMF, a, FINAL[a]["_seeds"]),   # same seeds as the table
           "arm": a} for a, e in EPOCH_ARMS]
 
 print(f"{'epochs':>8}{PRIMARY:>11}{'raw chrF++':>12}{'CMI':>9}")
@@ -1224,7 +1241,10 @@ for arm in ["reference"] + [a for a in ORDER if a != "reference"]:
     for _, field in CM_FIELDS:
         v = cm_mean(CMF, arm, seeds, field)
         cells.append(f"{v:.2f}" if field == "cmi_mean_all" else f"{v:.4f}")
-    comp = (r.get("comparison") or {}).get("metrics", {}).get("chrf++")
+    # The same comparison the verdict is drawn from. The 2026-12-02 L4 run printed the
+    # raw chrF++ paired bootstrap under this header; the verdicts were unaffected, the
+    # three columns were wrong, and reports/ablation_m2.md was regenerated from the json.
+    comp = (r.get("comparison") or {}).get("metrics", {}).get(PRIMARY)
     cells += ([f"{comp['diff']:+.3f}",
                f"[{comp['ci95'][0]:+.3f}, {comp['ci95'][1]:+.3f}]",
                f"{comp['p']:.4f}"] if comp else ["—", "—", "—"])
@@ -1251,6 +1271,14 @@ for f in pathlib.Path("runs").glob("*.json"):
         continue
 abl = sum(json.loads(f.read_text(encoding="utf-8")).get("gpu_hours") or 0
           for f in pathlib.Path("runs").glob("*m2-ablation*.json"))
+# Generating the 197 test hypotheses for each arm-seed is ablation GPU time too; those
+# runs are logged by generate_zeroshot.py under its own name, with the adapter in config.
+abl_gen = sum(r.get("gpu_hours") or 0
+              for r in (json.loads(f.read_text(encoding="utf-8"))
+                        for f in pathlib.Path("runs").glob("*model2-qlora-0shot*.json"))
+              if str(r.get("config", {}).get("adapter", "")).startswith("out/abl-"))
+stage2_actual = sum(arm_cost(a, sd) for a in STAGE2 for sd in PREREG["stage2_seeds"])
+BUDGET_HELD = stage2_actual <= PREREG["stage2_budget_gpu_h"]
 
 P2 = ("SUPPORTED" if FINAL["attn_only"]["metrics"][PRIMARY]["mean"]
       < FINAL["reference"]["metrics"][PRIMARY]["mean"] else "REFUTED")
@@ -1269,11 +1297,13 @@ report = {
     "epochs_curve": curve,
     "arms": {a: {"seeds": FINAL[a]["_seeds"], "metrics": FINAL[a]["metrics"],
                  "comparison": FINAL[a].get("comparison"),
-                 "cmi": cmi_of(CMF, a, STAGE1_SEED),
+                 "cmi": cm_mean(CMF, a, FINAL[a]["_seeds"]),
                  "verdict": verdict_for(a), "config": ARMS[a]["flags"]}
              for a in ARMS},
-    "gpu_hours": {"this_ablation": round(abl, 3), "project_total": round(spent, 3),
-                  "allocation": 165},
+    "gpu_hours": {"this_ablation": round(abl, 3), "generation": round(abl_gen, 3),
+                  "stage2_estimated": round(est, 3), "stage2_actual": round(stage2_actual, 3),
+                  "stage2_budget": PREREG["stage2_budget_gpu_h"], "budget_held": BUDGET_HELD,
+                  "project_total": round(spent, 3), "allocation": 165},
 }
 pathlib.Path("reports").mkdir(exist_ok=True)
 pathlib.Path("reports/ablation_m2.json").write_text(
@@ -1319,7 +1349,10 @@ f"""
 
 ## Cost
 
-{abl:.3f} GPU-hours for this ablation; {spent:.3f} of 165 spent on the project.
+{abl:.3f} GPU-hours of training for this ablation, plus {abl_gen:.3f} generating the
+test hypotheses; {spent:.3f} of 165 spent on the project. Stage 2 was estimated at
+{est:.3f} GPU-h against the {PREREG['stage2_budget_gpu_h']} soft budget and cost
+{stage2_actual:.3f}: the budget **{'held' if BUDGET_HELD else 'did not hold, recorded as a departure'}**.
 
 ## What this does not establish
 

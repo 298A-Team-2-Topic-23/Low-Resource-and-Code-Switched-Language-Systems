@@ -1,0 +1,13 @@
+{
+  "metric": "chrf++_hi",
+  "reference_seeds": [
+    42,
+    13,
+    1337
+  ],
+  "reference_mean": 19.832,
+  "reference_seed_std": 0.224,
+  "rule": "max(1.0, 2 * std)",
+  "verdict_threshold": 1.0,
+  "promotion_threshold_was": 1.0
+}

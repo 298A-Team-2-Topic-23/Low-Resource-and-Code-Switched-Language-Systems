@@ -1,0 +1,48 @@
+{
+  "name": "model2-qlora-0shot",
+  "seed": 1337,
+  "started_at": "2026-12-02T22:45:59+00:00",
+  "elapsed_seconds": 179.8,
+  "n_gpus": 1,
+  "gpu_hours": 0.05,
+  "status": "ok",
+  "error": null,
+  "config": {
+    "model": "Qwen/Qwen2.5-7B-Instruct",
+    "shots": 0,
+    "n_src": 197,
+    "max_new_tokens": 128,
+    "decoding": "greedy",
+    "adapter": "out/abl-attn_only-s1337"
+  },
+  "metrics": {
+    "sentences": 197,
+    "empty_generations": 0,
+    "outputs_with_devanagari": 0
+  },
+  "notes": [
+    "adapter: out/abl-attn_only-s1337",
+    "greedy decoding, 0-shot"
+  ],
+  "environment": {
+    "python": "3.13.16",
+    "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+    "host": "55ebc1cb79fc",
+    "git_commit": "91ddf45fb81a0888dc4b021f2b8710f484c921b2-dirty",
+    "gpu": {
+      "name": "NVIDIA L4",
+      "count": 1,
+      "cuda": "13.0"
+    },
+    "packages": {
+      "torch": "2.14.1+cu130",
+      "transformers": "4.57.6",
+      "accelerate": "1.10.1",
+      "peft": "0.17.1",
+      "bitsandbytes": "0.50.2",
+      "sacrebleu": "2.6.0",
+      "numpy": "2.4.6"
+    },
+    "slurm_job_id": null
+  }
+}

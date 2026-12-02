@@ -1,0 +1,52 @@
+{
+  "human references (target)": {
+    "n_sentences": 468,
+    "tagger_coverage": 0.6858259736499204,
+    "cmi_mean_all": 25.859581233278536,
+    "cmi_mean_mixed_only": 30.25571004293589,
+    "frac_sentences_mixed": 0.8547008547008547,
+    "switch_point_fraction": 0.23658936519091123,
+    "m_index": 0.6956197663086462,
+    "burstiness": 0.049627369214068844
+  },
+  "English source (floor)": {
+    "n_sentences": 197,
+    "tagger_coverage": 0.9006553984132459,
+    "cmi_mean_all": 0.0,
+    "cmi_mean_mixed_only": 0.0,
+    "frac_sentences_mixed": 0.0,
+    "switch_point_fraction": 0.0,
+    "m_index": 0.0,
+    "burstiness": -0.22823436008953357
+  },
+  "reference_s42": {
+    "n_sentences": 197,
+    "tagger_coverage": 0.7461038961038962,
+    "cmi_mean_all": 25.554329670512768,
+    "cmi_mean_mixed_only": 29.26862177378497,
+    "frac_sentences_mixed": 0.8730964467005076,
+    "switch_point_fraction": 0.24750118990956688,
+    "m_index": 0.6954236950756723,
+    "burstiness": 0.08448935244617999
+  },
+  "reference_s13": {
+    "n_sentences": 197,
+    "tagger_coverage": 0.7346396545998007,
+    "cmi_mean_all": 25.676013836790357,
+    "cmi_mean_mixed_only": 29.753968975574708,
+    "frac_sentences_mixed": 0.8629441624365483,
+    "switch_point_fraction": 0.24367245657568237,
+    "m_index": 0.6852230457664014,
+    "burstiness": 0.10914568418636728
+  },
+  "reference_s1337": {
+    "n_sentences": 197,
+    "tagger_coverage": 0.7527579493835171,
+    "cmi_mean_all": 25.109541068260725,
+    "cmi_mean_mixed_only": 28.92736602600797,
+    "frac_sentences_mixed": 0.868020304568528,
+    "switch_point_fraction": 0.24116815826660387,
+    "m_index": 0.701357191445673,
+    "burstiness": 0.06421910669525549
+  }
+}

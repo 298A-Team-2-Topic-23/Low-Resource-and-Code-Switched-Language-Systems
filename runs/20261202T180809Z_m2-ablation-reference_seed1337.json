@@ -1,0 +1,270 @@
+{
+  "name": "m2-ablation-reference",
+  "seed": 1337,
+  "started_at": "2026-12-02T18:08:09+00:00",
+  "elapsed_seconds": 4215.8,
+  "n_gpus": 1,
+  "gpu_hours": 1.171,
+  "status": "ok",
+  "error": null,
+  "config": {
+    "model": "Qwen/Qwen2.5-7B-Instruct",
+    "seed": 1337,
+    "rank": 32,
+    "alpha": 64,
+    "dropout": 0.05,
+    "lr": 0.0002,
+    "epochs": 3.0,
+    "effective_batch": 32,
+    "max_len": 512,
+    "quantisation": "nf4-double",
+    "precision": "bf16",
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj",
+      "gate_proj",
+      "up_proj",
+      "down_proj"
+    ],
+    "target_preset": "all",
+    "loss_on": "completion",
+    "arm": "reference",
+    "n_train": 3738,
+    "dev": "data/processed/hinge/dev.tsv",
+    "n_dev": 200
+  },
+  "metrics": {
+    "trainable_parameters": 80740352,
+    "train_curve": [
+      {
+        "step": 10,
+        "loss": 3.1707
+      },
+      {
+        "step": 20,
+        "loss": 2.3483
+      },
+      {
+        "step": 30,
+        "loss": 2.2321
+      },
+      {
+        "step": 40,
+        "loss": 2.1535
+      },
+      {
+        "step": 50,
+        "loss": 2.0809
+      },
+      {
+        "step": 60,
+        "loss": 2.0551
+      },
+      {
+        "step": 70,
+        "loss": 2.0268
+      },
+      {
+        "step": 80,
+        "loss": 2.1417
+      },
+      {
+        "step": 90,
+        "loss": 1.8815
+      },
+      {
+        "step": 100,
+        "loss": 2.0777
+      },
+      {
+        "step": 110,
+        "loss": 1.9311
+      },
+      {
+        "step": 120,
+        "loss": 1.7854
+      },
+      {
+        "step": 130,
+        "loss": 1.5388
+      },
+      {
+        "step": 140,
+        "loss": 1.4691
+      },
+      {
+        "step": 150,
+        "loss": 1.4391
+      },
+      {
+        "step": 160,
+        "loss": 1.4324
+      },
+      {
+        "step": 170,
+        "loss": 1.4371
+      },
+      {
+        "step": 180,
+        "loss": 1.4518
+      },
+      {
+        "step": 190,
+        "loss": 1.3866
+      },
+      {
+        "step": 200,
+        "loss": 1.4257
+      },
+      {
+        "step": 210,
+        "loss": 1.3226
+      },
+      {
+        "step": 220,
+        "loss": 1.3877
+      },
+      {
+        "step": 230,
+        "loss": 1.399
+      },
+      {
+        "step": 240,
+        "loss": 1.1558
+      },
+      {
+        "step": 250,
+        "loss": 0.9466
+      },
+      {
+        "step": 260,
+        "loss": 0.8864
+      },
+      {
+        "step": 270,
+        "loss": 0.9733
+      },
+      {
+        "step": 280,
+        "loss": 0.9083
+      },
+      {
+        "step": 290,
+        "loss": 0.9037
+      },
+      {
+        "step": 300,
+        "loss": 0.8824
+      },
+      {
+        "step": 310,
+        "loss": 0.9201
+      },
+      {
+        "step": 320,
+        "loss": 0.8314
+      },
+      {
+        "step": 330,
+        "loss": 0.8561
+      },
+      {
+        "step": 340,
+        "loss": 0.8597
+      },
+      {
+        "step": 350,
+        "loss": 0.8748
+      }
+    ],
+    "val_curve": [
+      {
+        "step": 25,
+        "loss": 2.315009355545044
+      },
+      {
+        "step": 50,
+        "loss": 2.215078115463257
+      },
+      {
+        "step": 75,
+        "loss": 2.155771493911743
+      },
+      {
+        "step": 100,
+        "loss": 2.1022233963012695
+      },
+      {
+        "step": 125,
+        "loss": 2.160709857940674
+      },
+      {
+        "step": 150,
+        "loss": 2.1309409141540527
+      },
+      {
+        "step": 175,
+        "loss": 2.128113031387329
+      },
+      {
+        "step": 200,
+        "loss": 2.1166701316833496
+      },
+      {
+        "step": 225,
+        "loss": 2.0973622798919678
+      },
+      {
+        "step": 250,
+        "loss": 2.35083270072937
+      },
+      {
+        "step": 275,
+        "loss": 2.299466609954834
+      },
+      {
+        "step": 300,
+        "loss": 2.301736354827881
+      },
+      {
+        "step": 325,
+        "loss": 2.3055379390716553
+      },
+      {
+        "step": 350,
+        "loss": 2.306380033493042
+      }
+    ],
+    "best_val_loss": 2.0973622798919678,
+    "best_val_step": 225,
+    "shipped_best_checkpoint": false,
+    "train_loss": 1.5004,
+    "steps": 351
+  },
+  "notes": [
+    "QLoRA r32 a64 on all linear projections, effective batch 32"
+  ],
+  "environment": {
+    "python": "3.13.16",
+    "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+    "host": "55ebc1cb79fc",
+    "git_commit": "91ddf45fb81a0888dc4b021f2b8710f484c921b2-dirty",
+    "gpu": {
+      "name": "NVIDIA L4",
+      "count": 1,
+      "cuda": "13.0"
+    },
+    "packages": {
+      "torch": "2.14.1+cu130",
+      "transformers": "4.57.6",
+      "accelerate": "1.10.1",
+      "peft": "0.17.1",
+      "bitsandbytes": "0.50.2",
+      "sacrebleu": "2.6.0",
+      "numpy": "2.4.6"
+    },
+    "slurm_job_id": null
+  }
+}

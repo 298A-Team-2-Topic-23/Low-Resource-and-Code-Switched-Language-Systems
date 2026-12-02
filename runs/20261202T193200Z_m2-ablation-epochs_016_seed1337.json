@@ -1,0 +1,102 @@
+{
+  "name": "m2-ablation-epochs_016",
+  "seed": 1337,
+  "started_at": "2026-12-02T19:32:00+00:00",
+  "elapsed_seconds": 371.8,
+  "n_gpus": 1,
+  "gpu_hours": 0.103,
+  "status": "ok",
+  "error": null,
+  "config": {
+    "model": "Qwen/Qwen2.5-7B-Instruct",
+    "seed": 1337,
+    "rank": 32,
+    "alpha": 64,
+    "dropout": 0.05,
+    "lr": 0.0002,
+    "epochs": 0.16,
+    "effective_batch": 32,
+    "max_len": 512,
+    "quantisation": "nf4-double",
+    "precision": "bf16",
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj",
+      "gate_proj",
+      "up_proj",
+      "down_proj"
+    ],
+    "target_preset": "all",
+    "loss_on": "completion",
+    "arm": "epochs_016",
+    "n_train": 3738,
+    "dev": "data/processed/hinge/dev.tsv",
+    "n_dev": 200
+  },
+  "metrics": {
+    "trainable_parameters": 80740352,
+    "train_curve": [
+      {
+        "step": 10,
+        "loss": 2.848
+      }
+    ],
+    "val_curve": [
+      {
+        "step": 3,
+        "loss": 2.8592565059661865
+      },
+      {
+        "step": 6,
+        "loss": 2.535304069519043
+      },
+      {
+        "step": 9,
+        "loss": 2.4407150745391846
+      },
+      {
+        "step": 12,
+        "loss": 2.398927927017212
+      },
+      {
+        "step": 15,
+        "loss": 2.3826217651367188
+      },
+      {
+        "step": 18,
+        "loss": 2.3762924671173096
+      }
+    ],
+    "best_val_loss": 2.3762924671173096,
+    "best_val_step": 18,
+    "shipped_best_checkpoint": false,
+    "train_loss": 2.6077,
+    "steps": 19
+  },
+  "notes": [
+    "QLoRA r32 a64 on all linear projections, effective batch 32"
+  ],
+  "environment": {
+    "python": "3.13.16",
+    "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+    "host": "55ebc1cb79fc",
+    "git_commit": "91ddf45fb81a0888dc4b021f2b8710f484c921b2-dirty",
+    "gpu": {
+      "name": "NVIDIA L4",
+      "count": 1,
+      "cuda": "13.0"
+    },
+    "packages": {
+      "torch": "2.14.1+cu130",
+      "transformers": "4.57.6",
+      "accelerate": "1.10.1",
+      "peft": "0.17.1",
+      "bitsandbytes": "0.50.2",
+      "sacrebleu": "2.6.0",
+      "numpy": "2.4.6"
+    },
+    "slurm_job_id": null
+  }
+}

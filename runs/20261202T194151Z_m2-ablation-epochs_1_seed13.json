@@ -1,0 +1,162 @@
+{
+  "name": "m2-ablation-epochs_1",
+  "seed": 13,
+  "started_at": "2026-12-02T19:41:51+00:00",
+  "elapsed_seconds": 1552.5,
+  "n_gpus": 1,
+  "gpu_hours": 0.431,
+  "status": "ok",
+  "error": null,
+  "config": {
+    "model": "Qwen/Qwen2.5-7B-Instruct",
+    "seed": 13,
+    "rank": 32,
+    "alpha": 64,
+    "dropout": 0.05,
+    "lr": 0.0002,
+    "epochs": 1.0,
+    "effective_batch": 32,
+    "max_len": 512,
+    "quantisation": "nf4-double",
+    "precision": "bf16",
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj",
+      "gate_proj",
+      "up_proj",
+      "down_proj"
+    ],
+    "target_preset": "all",
+    "loss_on": "completion",
+    "arm": "epochs_1",
+    "n_train": 3738,
+    "dev": "data/processed/hinge/dev.tsv",
+    "n_dev": 200
+  },
+  "metrics": {
+    "trainable_parameters": 80740352,
+    "train_curve": [
+      {
+        "step": 10,
+        "loss": 2.9516
+      },
+      {
+        "step": 20,
+        "loss": 2.2846
+      },
+      {
+        "step": 30,
+        "loss": 2.255
+      },
+      {
+        "step": 40,
+        "loss": 2.1813
+      },
+      {
+        "step": 50,
+        "loss": 2.0709
+      },
+      {
+        "step": 60,
+        "loss": 2.0332
+      },
+      {
+        "step": 70,
+        "loss": 2.0733
+      },
+      {
+        "step": 80,
+        "loss": 1.9857
+      },
+      {
+        "step": 90,
+        "loss": 2.0121
+      },
+      {
+        "step": 100,
+        "loss": 2.0286
+      },
+      {
+        "step": 110,
+        "loss": 2.011
+      }
+    ],
+    "val_curve": [
+      {
+        "step": 10,
+        "loss": 2.4255542755126953
+      },
+      {
+        "step": 20,
+        "loss": 2.322727918624878
+      },
+      {
+        "step": 30,
+        "loss": 2.293792486190796
+      },
+      {
+        "step": 40,
+        "loss": 2.230170249938965
+      },
+      {
+        "step": 50,
+        "loss": 2.199040651321411
+      },
+      {
+        "step": 60,
+        "loss": 2.161020517349243
+      },
+      {
+        "step": 70,
+        "loss": 2.144606590270996
+      },
+      {
+        "step": 80,
+        "loss": 2.1256585121154785
+      },
+      {
+        "step": 90,
+        "loss": 2.1133315563201904
+      },
+      {
+        "step": 100,
+        "loss": 2.106935739517212
+      },
+      {
+        "step": 110,
+        "loss": 2.103670120239258
+      }
+    ],
+    "best_val_loss": 2.103670120239258,
+    "best_val_step": 110,
+    "shipped_best_checkpoint": false,
+    "train_loss": 2.1585,
+    "steps": 117
+  },
+  "notes": [
+    "QLoRA r32 a64 on all linear projections, effective batch 32"
+  ],
+  "environment": {
+    "python": "3.13.16",
+    "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+    "host": "55ebc1cb79fc",
+    "git_commit": "91ddf45fb81a0888dc4b021f2b8710f484c921b2-dirty",
+    "gpu": {
+      "name": "NVIDIA L4",
+      "count": 1,
+      "cuda": "13.0"
+    },
+    "packages": {
+      "torch": "2.14.1+cu130",
+      "transformers": "4.57.6",
+      "accelerate": "1.10.1",
+      "peft": "0.17.1",
+      "bitsandbytes": "0.50.2",
+      "sacrebleu": "2.6.0",
+      "numpy": "2.4.6"
+    },
+    "slurm_job_id": null
+  }
+}
