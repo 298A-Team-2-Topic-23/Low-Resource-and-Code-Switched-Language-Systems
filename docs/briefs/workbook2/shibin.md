@@ -38,6 +38,9 @@ The table, with real dates traceable to commits:
 | BLEU | secondary, for comparability with prior work; not decisive | test split | Workbook 1, 7 Oct |
 | CS penalty | chrF++ on monolingual minus chrF++ on code-switched; the three-column gold set makes it measurable | 800-item gold set | Workbook 1, 7 Oct |
 
+> **Note, 2026-12-01.** "chrF++ (primary)" was correct when written; the primary is chrF++_hi since
+> 2026-12-01. Record: [`metric_registration_2026-12-01.md`](../../../reports/metric_registration_2026-12-01.md).
+
 Cite `docs/workbook1/section_1_2.md` and its commit rather than backdating anything. Date
 anything newly named here as today.
 

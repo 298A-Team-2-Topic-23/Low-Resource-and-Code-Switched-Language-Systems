@@ -11,6 +11,7 @@ fetching the corpus from the authors' own CC-BY-4.0 release. Regenerate with:
     python3 scripts/build_colab_notebook.py
 """
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -460,6 +461,7 @@ print("\\nThe MLX laptop run, for comparison (reports/m1_m2_comparison.md):")
 print("  M1 zero-shot   chrF++ 43.270  [40.324, 46.461]   CMI 15.40   SPF 0.2007")
 print("  M2 LoRA it500  chrF++ 57.808  [55.592, 60.026]   CMI 11.88   SPF 0.0951")
 print("  paired diff    +14.538 [10.776, 18.241], p < 0.0001   (1 seed, ~0.16 epochs)")
+print("  (raw chrF++; the do-nothing floor on this test set is 62.15 -- see reports/metric_registration_2026-12-01.md)")
 print("  human target                                      CMI 25.86   SPF 0.2366")
 print("\\nIf a full-epoch NF4 run on three seeds raises chrF++ AND moves CMI toward 25.86,")
 print("the laptop regression was undertraining. If CMI stays low, it is the recipe, and that")
@@ -525,9 +527,13 @@ nb = {
     "nbformat_minor": 0,
 }
 
-OUT.parent.mkdir(parents=True, exist_ok=True)
-OUT.write_text(json.dumps(nb, indent=1) + "\n", encoding="utf-8")
+ap = argparse.ArgumentParser(description="Generate the M1/M2 Colab notebook.")
+ap.add_argument("--out", type=Path, default=OUT, help="where to write the notebook")
+out = ap.parse_args().out.resolve()
+out.parent.mkdir(parents=True, exist_ok=True)
+out.write_text(json.dumps(nb, indent=1) + "\n", encoding="utf-8")
+shown = out.relative_to(REPO_ROOT) if out.is_relative_to(REPO_ROOT) else out
 print("wrote {} ({} cells: {} markdown, {} code)".format(
-    OUT.relative_to(REPO_ROOT), len(cells),
+    shown, len(cells),
     sum(1 for c in cells if c["cell_type"] == "markdown"),
     sum(1 for c in cells if c["cell_type"] == "code")))

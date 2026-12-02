@@ -14,6 +14,14 @@ out to be wrong, the correction goes in the carry-forward table with its date, a
 stays as committed. A change to the primary metric after results exist would invalidate the
 comparison the project is built on.
 
+> **Note, 2026-12-01.** The primary metric was changed once, on 2026-12-01, after the tokenizer
+> study showed the untouched English source scoring 62.15 raw chrF++ on the HinGE test set
+> against a human translator's 33.90: raw chrF++ was ranking English retention. The
+> replacement, chrF++_hi, was registered with its own validity rule before any system was
+> scored on it; every raw chrF++ figure is kept beside the new one; and the record names the
+> change as a departure from this section. The sentence above is the submitted text and is
+> unchanged. Record: [`metric_registration_2026-12-01.md`](../../reports/metric_registration_2026-12-01.md).
+
 ## 4.4.1 Metrics, and when each was committed
 
 None of these metrics is new in Workbook 2. Each was named in writing before this section, and

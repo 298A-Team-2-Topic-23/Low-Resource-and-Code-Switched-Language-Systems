@@ -38,6 +38,9 @@ the 9th, 4.4 goes first, that day.
 Normalised chrF++ is the primary metric and the carry-forward table records two defects in it,
 unchanged since Workbook 1:
 
+> **Note, 2026-12-01.** The registered primary at the time was raw chrF++, not normalised chrF++;
+> normalised chrF++ was a secondary metric. Since 2026-12-01 the primary is chrF++_hi. Record: [`metric_registration_2026-12-01.md`](../../../reports/metric_registration_2026-12-01.md).
+
 1. The regex rules collapse **3 of 72** variant groups. A metric called "normalised" that normalises
    almost nothing.
 2. Two rules **corrupt** forms: `hy` → `y` and `hna` → `na`. These do not merge variants, they
