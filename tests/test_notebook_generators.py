@@ -442,3 +442,30 @@ def test_every_script_flag_a_notebook_passes_exists_in_that_script(generator, co
         if missing:
             stale[script] = missing
     assert not stale, f"{committed} passes flags its scripts no longer take: {stale}"
+
+
+def test_the_report_table_compares_arms_on_the_primary_it_is_headed_with():
+    """The 2026-12-02 L4 run printed the raw chrF++ paired bootstrap under the columns
+    headed `delta chrf++_hi | 95% CI | p`; the verdict column used the primary, so the
+    verdicts stood and the three columns lied. Every comparison the table shows has to
+    be drawn from the same metric the header names and the verdict is judged on."""
+    cells = json.loads(ABLATION.read_text(encoding="utf-8"))["cells"]
+    table = next("".join(c["source"]) for c in cells
+                 if c["cell_type"] == "code" and "def verdict_for(arm)" in "".join(c["source"]))
+    assert '.get("metrics", {}).get("chrf++")' not in table
+    assert table.count('.get("metrics", {}).get(PRIMARY)') == 2, (
+        "the verdict and the delta/CI/p columns must read the same comparison")
+
+
+def test_the_stage2_budget_is_estimated_at_this_gpus_measured_cost():
+    """The pre-registered 0.5 GPU-h per arm-seed is an A100 prior. On the L4 of
+    2026-12-02 a full arm cost 1.16, the gate estimated 4.0 from the prior, stage 2 cost
+    5.4 and the 5.0 soft cap was crossed without the cell stopping to ask. The estimate
+    has to come from the seed-42 run records of the arms about to be re-run."""
+    src = _ablation_source()
+    assert "def arm_cost(arm, seed=STAGE1_SEED):" in src
+    assert 'glob(f"*_m2-ablation-{arm}_seed{seed}.json")' in src
+    assert 'est = sum(MEASURED[a] for a in STAGE2) * len(PREREG["stage2_seeds"])' in src
+    assert 'len(STAGE2) * len(PREREG["stage2_seeds"]) * RATE' not in src
+    # and the report says whether the cap held, so a crossing is a recorded departure
+    assert '"budget_held": BUDGET_HELD' in src and "recorded as a departure" in src

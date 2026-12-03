@@ -1,0 +1,1157 @@
+{
+  "issue": "298-74",
+  "preregistration": {
+    "issue": "298-74",
+    "registered_before_any_arm_ran": true,
+    "primary_metric": "chrf++_hi",
+    "metric_registered": "2026-12-01",
+    "metric_record": "reports/metric_registration_2026-12-01.md",
+    "derived_from": {
+      "rule": "evaluation/run_eval.py DECISION_RULE, registered 2026-11-11 (298-79)",
+      "control_spread_on_primary": null,
+      "why_none": "the committed three-seed M2 generations for seeds 13 and 1337 were not kept, so no seed spread exists on chrf++_hi; a spread on raw chrF++ is not transferable to a metric with a different scale",
+      "superseded_chrf_control": {
+        "metric": "chrf++",
+        "mean": 51.683,
+        "seed_std": 1.154,
+        "threshold_it_gave": 2.308,
+        "source": "results/results.jsonl, three committed A100 seeds"
+      },
+      "departure_from_298_79": "298-79 takes the seed spread from M1, never from the rung being judged. Every arm here is an M2 variant, so the control is the reference arm. Recorded as a departure, as is the fallback to the rule's floor."
+    },
+    "promotion_threshold": 1.0,
+    "promotion_threshold_source": "null_threshold(None): the rule's floor, no control spread on the primary",
+    "verdict_threshold": "max(1.0, 2 x the reference arm's seed std on chrf++_hi over seeds 42/13/1337), computed in section 9 after stage 2 and before any verdict",
+    "promotion_means": "an arm clearing the threshold at one seed earns two more seeds. Promotion is a budget decision, not a finding. A non-promoted arm is reported as 'not shown to matter at one seed', never as 'no effect'.",
+    "stage2_seeds": [
+      13,
+      1337
+    ],
+    "stage1_seed": 42,
+    "stage2_budget_gpu_h": 5.0,
+    "stage2_budget_note": "a soft cap on stage 2 only. Exceeding it does not change the threshold or drop an arm from the table -- it stops the cell and asks, so that spending seven GPU-hours is a decision somebody made rather than one that happened.",
+    "gpu_h_per_full_arm_seed": 0.5,
+    "bootstrap": {
+      "samples": 1000,
+      "seed": 12345
+    },
+    "predictions": {
+      "P1_epochs_curve": {
+        "claim": "CMI(0.16) < CMI(1) < CMI(3) and chrf++_hi(3) >= chrf++_hi(0.16) - verdict threshold",
+        "because": "reports/m1_m2_comparison.md attributed the raw chrF++ drop to the model learning to restructure into Hindi; the 2026-12-01 study says raw chrF++ was paying for copied English, so the drop should vanish on the produced material",
+        "refuted_if": "CMI is non-monotonic across the three epoch points, or chrf++_hi falls from 0.16 to 3 epochs by more than the verdict threshold",
+        "diagnostic": "raw chrf++ across the same points, reported, not judged",
+        "prior_uncontrolled_observation": {
+          "cmi_016ep": 11.88,
+          "cmi_3ep": 24.78,
+          "human_cmi": 25.86,
+          "raw_chrf_016ep": 57.808,
+          "raw_chrf_3ep": 51.683,
+          "chrf_hi_016ep_runA": 8.147,
+          "chrf_hi_shuffle_anchor": 9.416,
+          "chrf_hi_3ep": null,
+          "caveat": "those two runs differed in framework and quantisation too"
+        }
+      },
+      "P2_attention_only": {
+        "claim": "attn_only scores below the reference on chrf++_hi",
+        "because": "section 4.1 asserts attention-only underperforms on generation",
+        "refuted_if": "attn_only scores at or above the reference"
+      }
+    }
+  },
+  "head_commit": "91ddf45fb81a0888dc4b021f2b8710f484c921b2",
+  "gpu": "NVIDIA L4",
+  "profile": "l4",
+  "effective_batch": 32,
+  "stage1_seed": 42,
+  "promoted": [
+    "epochs_016",
+    "epochs_1",
+    "attn_only"
+  ],
+  "stage2_arms": [
+    "reference",
+    "epochs_016",
+    "epochs_1",
+    "attn_only"
+  ],
+  "primary_metric": "chrf++_hi",
+  "metric_validity": {
+    "metric": "chrf++_hi",
+    "ceiling": 24.311,
+    "shuffle": 9.416,
+    "accepted": true,
+    "rule": "CEILING > SHUFFLE on chrf++_hi"
+  },
+  "promotion_threshold": 1.0,
+  "verdict_threshold": 1.0,
+  "predictions": {
+    "P1_epochs_curve": "SUPPORTED",
+    "P2_attention_only": "SUPPORTED"
+  },
+  "epochs_curve": [
+    {
+      "epochs": 0.16,
+      "primary": 6.538,
+      "chrf": 57.199,
+      "cmi": 10.062757626519756,
+      "arm": "epochs_016"
+    },
+    {
+      "epochs": 1.0,
+      "primary": 15.691,
+      "chrf": 54.648,
+      "cmi": 21.29395650783241,
+      "arm": "epochs_1"
+    },
+    {
+      "epochs": 3.0,
+      "primary": 19.832,
+      "chrf": 51.809,
+      "cmi": 25.554329670512768,
+      "arm": "reference"
+    }
+  ],
+  "arms": {
+    "reference": {
+      "seeds": [
+        42,
+        13,
+        1337
+      ],
+      "metrics": {
+        "chrf++_hi": {
+          "mean": 19.832,
+          "std": 0.224,
+          "ci95": [
+            18.519,
+            21.257
+          ]
+        },
+        "chrf++_hi_norm": {
+          "mean": 20.759,
+          "std": 0.332,
+          "ci95": [
+            19.426,
+            22.13
+          ]
+        },
+        "chrf++": {
+          "mean": 51.809,
+          "std": 0.627,
+          "ci95": [
+            49.841,
+            53.787
+          ]
+        },
+        "chrf++_norm": {
+          "mean": 53.335,
+          "std": 0.627,
+          "ci95": [
+            51.414,
+            55.324
+          ]
+        },
+        "chrf++_fold": {
+          "mean": 53.098,
+          "std": 0.646,
+          "ci95": [
+            51.173,
+            55.059
+          ]
+        },
+        "bleu": {
+          "mean": 40.114,
+          "std": 0.061,
+          "ci95": [
+            36.908,
+            42.875
+          ]
+        },
+        "rouge_l": {
+          "mean": 0.508,
+          "std": 0.002,
+          "ci95": [
+            0.4886,
+            0.5302
+          ]
+        },
+        "wer": {
+          "mean": 0.627,
+          "std": 0.007,
+          "ci95": [
+            0.6016,
+            0.6518
+          ]
+        },
+        "ter": {
+          "mean": 64.123,
+          "std": 0.579,
+          "ci95": [
+            61.582,
+            66.691
+          ]
+        }
+      },
+      "comparison": null,
+      "cmi": 25.554329670512768,
+      "verdict": "control",
+      "config": {}
+    },
+    "epochs_016": {
+      "seeds": [
+        42,
+        13,
+        1337
+      ],
+      "metrics": {
+        "chrf++_hi": {
+          "mean": 6.538,
+          "std": 0.473,
+          "ci95": [
+            5.357,
+            7.76
+          ]
+        },
+        "chrf++_hi_norm": {
+          "mean": 6.867,
+          "std": 0.505,
+          "ci95": [
+            5.639,
+            8.103
+          ]
+        },
+        "chrf++": {
+          "mean": 57.199,
+          "std": 0.716,
+          "ci95": [
+            55.102,
+            59.409
+          ]
+        },
+        "chrf++_norm": {
+          "mean": 58.363,
+          "std": 0.652,
+          "ci95": [
+            56.22,
+            60.543
+          ]
+        },
+        "chrf++_fold": {
+          "mean": 58.233,
+          "std": 0.606,
+          "ci95": [
+            56.11,
+            60.403
+          ]
+        },
+        "bleu": {
+          "mean": 57.333,
+          "std": 2.028,
+          "ci95": [
+            52.839,
+            61.666
+          ]
+        },
+        "rouge_l": {
+          "mean": 0.569,
+          "std": 0.009,
+          "ci95": [
+            0.5492,
+            0.5887
+          ]
+        },
+        "wer": {
+          "mean": 0.571,
+          "std": 0.04,
+          "ci95": [
+            0.5347,
+            0.6078
+          ]
+        },
+        "ter": {
+          "mean": 58.156,
+          "std": 3.982,
+          "ci95": [
+            54.823,
+            61.468
+          ]
+        }
+      },
+      "comparison": {
+        "vs_system": "ablation:reference",
+        "vs_hyp_files": [
+          "/content/drive/MyDrive/lrcs-ablation/hyps/abl.reference.s42.txt",
+          "/content/drive/MyDrive/lrcs-ablation/hyps/abl.reference.s13.txt",
+          "/content/drive/MyDrive/lrcs-ablation/hyps/abl.reference.s1337.txt"
+        ],
+        "metrics": {
+          "chrf++_hi": {
+            "diff": -13.293,
+            "ci95": [
+              -14.938,
+              -11.619
+            ],
+            "p": 1.0
+          },
+          "chrf++_hi_norm": {
+            "diff": -13.892,
+            "ci95": [
+              -15.569,
+              -12.197
+            ],
+            "p": 1.0
+          },
+          "chrf++": {
+            "diff": 5.39,
+            "ci95": [
+              3.426,
+              7.329
+            ],
+            "p": 0.0
+          },
+          "chrf++_norm": {
+            "diff": 5.028,
+            "ci95": [
+              3.086,
+              6.928
+            ],
+            "p": 0.0
+          },
+          "bleu": {
+            "diff": 17.219,
+            "ci95": [
+              13.918,
+              20.331
+            ],
+            "p": 0.0
+          },
+          "rouge_l": {
+            "diff": 0.0616,
+            "ci95": [
+              0.0368,
+              0.085
+            ],
+            "p": 0.0
+          },
+          "wer": {
+            "diff": -0.0559,
+            "ci95": [
+              -0.0877,
+              -0.0212
+            ],
+            "p": 0.002
+          },
+          "ter": {
+            "diff": -5.967,
+            "ci95": [
+              -8.99,
+              -2.557
+            ],
+            "p": 0.0
+          }
+        }
+      },
+      "cmi": 10.062757626519756,
+      "verdict": "**worse**",
+      "config": {
+        "--epochs": 0.16
+      }
+    },
+    "epochs_1": {
+      "seeds": [
+        42,
+        13,
+        1337
+      ],
+      "metrics": {
+        "chrf++_hi": {
+          "mean": 15.691,
+          "std": 0.718,
+          "ci95": [
+            14.291,
+            17.154
+          ]
+        },
+        "chrf++_hi_norm": {
+          "mean": 16.5,
+          "std": 0.809,
+          "ci95": [
+            15.036,
+            18.01
+          ]
+        },
+        "chrf++": {
+          "mean": 54.648,
+          "std": 0.547,
+          "ci95": [
+            52.569,
+            56.689
+          ]
+        },
+        "chrf++_norm": {
+          "mean": 56.313,
+          "std": 0.427,
+          "ci95": [
+            54.255,
+            58.26
+          ]
+        },
+        "chrf++_fold": {
+          "mean": 56.098,
+          "std": 0.459,
+          "ci95": [
+            54.015,
+            58.056
+          ]
+        },
+        "bleu": {
+          "mean": 46.317,
+          "std": 1.799,
+          "ci95": [
+            42.553,
+            49.702
+          ]
+        },
+        "rouge_l": {
+          "mean": 0.539,
+          "std": 0.007,
+          "ci95": [
+            0.5188,
+            0.5604
+          ]
+        },
+        "wer": {
+          "mean": 0.604,
+          "std": 0.026,
+          "ci95": [
+            0.5748,
+            0.6344
+          ]
+        },
+        "ter": {
+          "mean": 61.845,
+          "std": 1.844,
+          "ci95": [
+            59.082,
+            64.782
+          ]
+        }
+      },
+      "comparison": {
+        "vs_system": "ablation:reference",
+        "vs_hyp_files": [
+          "/content/drive/MyDrive/lrcs-ablation/hyps/abl.reference.s42.txt",
+          "/content/drive/MyDrive/lrcs-ablation/hyps/abl.reference.s13.txt",
+          "/content/drive/MyDrive/lrcs-ablation/hyps/abl.reference.s1337.txt"
+        ],
+        "metrics": {
+          "chrf++_hi": {
+            "diff": -4.141,
+            "ci95": [
+              -5.499,
+              -2.755
+            ],
+            "p": 1.0
+          },
+          "chrf++_hi_norm": {
+            "diff": -4.259,
+            "ci95": [
+              -5.663,
+              -2.89
+            ],
+            "p": 1.0
+          },
+          "chrf++": {
+            "diff": 2.839,
+            "ci95": [
+              1.092,
+              4.473
+            ],
+            "p": 0.002
+          },
+          "chrf++_norm": {
+            "diff": 2.978,
+            "ci95": [
+              1.258,
+              4.619
+            ],
+            "p": 0.0
+          },
+          "bleu": {
+            "diff": 6.204,
+            "ci95": [
+              3.888,
+              8.749
+            ],
+            "p": 0.0
+          },
+          "rouge_l": {
+            "diff": 0.0318,
+            "ci95": [
+              0.013,
+              0.0487
+            ],
+            "p": 0.0
+          },
+          "wer": {
+            "diff": -0.0229,
+            "ci95": [
+              -0.0489,
+              0.0063
+            ],
+            "p": 0.071
+          },
+          "ter": {
+            "diff": -2.278,
+            "ci95": [
+              -4.859,
+              0.541
+            ],
+            "p": 0.057
+          }
+        }
+      },
+      "cmi": 21.29395650783241,
+      "verdict": "**worse**",
+      "config": {
+        "--epochs": 1
+      }
+    },
+    "attn_only": {
+      "seeds": [
+        42,
+        13,
+        1337
+      ],
+      "metrics": {
+        "chrf++_hi": {
+          "mean": 17.158,
+          "std": 0.094,
+          "ci95": [
+            15.911,
+            18.386
+          ]
+        },
+        "chrf++_hi_norm": {
+          "mean": 18.116,
+          "std": 0.163,
+          "ci95": [
+            16.78,
+            19.481
+          ]
+        },
+        "chrf++": {
+          "mean": 52.349,
+          "std": 0.686,
+          "ci95": [
+            50.32,
+            54.302
+          ]
+        },
+        "chrf++_norm": {
+          "mean": 54.256,
+          "std": 0.704,
+          "ci95": [
+            52.27,
+            56.184
+          ]
+        },
+        "chrf++_fold": {
+          "mean": 53.976,
+          "std": 0.72,
+          "ci95": [
+            52.006,
+            55.897
+          ]
+        },
+        "bleu": {
+          "mean": 41.413,
+          "std": 0.889,
+          "ci95": [
+            38.226,
+            44.362
+          ]
+        },
+        "rouge_l": {
+          "mean": 0.517,
+          "std": 0.003,
+          "ci95": [
+            0.4965,
+            0.5384
+          ]
+        },
+        "wer": {
+          "mean": 0.634,
+          "std": 0.006,
+          "ci95": [
+            0.6007,
+            0.6685
+          ]
+        },
+        "ter": {
+          "mean": 65.208,
+          "std": 0.505,
+          "ci95": [
+            61.985,
+            68.761
+          ]
+        }
+      },
+      "comparison": {
+        "vs_system": "ablation:reference",
+        "vs_hyp_files": [
+          "/content/drive/MyDrive/lrcs-ablation/hyps/abl.reference.s42.txt",
+          "/content/drive/MyDrive/lrcs-ablation/hyps/abl.reference.s13.txt",
+          "/content/drive/MyDrive/lrcs-ablation/hyps/abl.reference.s1337.txt"
+        ],
+        "metrics": {
+          "chrf++_hi": {
+            "diff": -2.674,
+            "ci95": [
+              -3.991,
+              -1.369
+            ],
+            "p": 1.0
+          },
+          "chrf++_hi_norm": {
+            "diff": -2.643,
+            "ci95": [
+              -3.944,
+              -1.327
+            ],
+            "p": 1.0
+          },
+          "chrf++": {
+            "diff": 0.539,
+            "ci95": [
+              -1.044,
+              2.188
+            ],
+            "p": 0.281
+          },
+          "chrf++_norm": {
+            "diff": 0.92,
+            "ci95": [
+              -0.737,
+              2.651
+            ],
+            "p": 0.156
+          },
+          "bleu": {
+            "diff": 1.3,
+            "ci95": [
+              -1.061,
+              3.82
+            ],
+            "p": 0.155
+          },
+          "rouge_l": {
+            "diff": 0.0098,
+            "ci95": [
+              -0.0108,
+              0.0278
+            ],
+            "p": 0.188
+          },
+          "wer": {
+            "diff": 0.0067,
+            "ci95": [
+              -0.0259,
+              0.0389
+            ],
+            "p": 0.665
+          },
+          "ter": {
+            "diff": 1.085,
+            "ci95": [
+              -1.833,
+              4.056
+            ],
+            "p": 0.763
+          }
+        }
+      },
+      "cmi": 24.34102680312489,
+      "verdict": "**worse**",
+      "config": {
+        "--target-modules": "attention"
+      }
+    },
+    "rank8": {
+      "seeds": [
+        42
+      ],
+      "metrics": {
+        "chrf++_hi": {
+          "mean": 18.682,
+          "std": null,
+          "ci95": [
+            17.048,
+            20.407
+          ]
+        },
+        "chrf++_hi_norm": {
+          "mean": 19.672,
+          "std": null,
+          "ci95": [
+            17.984,
+            21.464
+          ]
+        },
+        "chrf++": {
+          "mean": 53.196,
+          "std": null,
+          "ci95": [
+            50.893,
+            55.603
+          ]
+        },
+        "chrf++_norm": {
+          "mean": 55.026,
+          "std": null,
+          "ci95": [
+            52.715,
+            57.511
+          ]
+        },
+        "chrf++_fold": {
+          "mean": 54.818,
+          "std": null,
+          "ci95": [
+            52.507,
+            57.297
+          ]
+        },
+        "bleu": {
+          "mean": 42.504,
+          "std": null,
+          "ci95": [
+            38.01,
+            46.439
+          ]
+        },
+        "rouge_l": {
+          "mean": 0.512,
+          "std": null,
+          "ci95": [
+            0.4879,
+            0.5372
+          ]
+        },
+        "wer": {
+          "mean": 0.619,
+          "std": null,
+          "ci95": [
+            0.5784,
+            0.6666
+          ]
+        },
+        "ter": {
+          "mean": 63.928,
+          "std": null,
+          "ci95": [
+            59.865,
+            68.784
+          ]
+        }
+      },
+      "comparison": {
+        "vs_system": "ablation:reference",
+        "vs_hyp_files": [
+          "/content/drive/MyDrive/lrcs-ablation/hyps/abl.reference.s42.txt"
+        ],
+        "metrics": {
+          "chrf++_hi": {
+            "diff": -0.938,
+            "ci95": [
+              -2.382,
+              0.484
+            ],
+            "p": 0.911
+          },
+          "chrf++_hi_norm": {
+            "diff": -0.776,
+            "ci95": [
+              -2.294,
+              0.722
+            ],
+            "p": 0.857
+          },
+          "chrf++": {
+            "diff": 1.255,
+            "ci95": [
+              -0.74,
+              3.008
+            ],
+            "p": 0.125
+          },
+          "chrf++_norm": {
+            "diff": 1.491,
+            "ci95": [
+              -0.522,
+              3.406
+            ],
+            "p": 0.082
+          },
+          "bleu": {
+            "diff": 2.447,
+            "ci95": [
+              -1.044,
+              5.422
+            ],
+            "p": 0.078
+          },
+          "rouge_l": {
+            "diff": 0.0064,
+            "ci95": [
+              -0.0169,
+              0.0278
+            ],
+            "p": 0.312
+          },
+          "wer": {
+            "diff": -0.0157,
+            "ci95": [
+              -0.053,
+              0.0315
+            ],
+            "p": 0.227
+          },
+          "ter": {
+            "diff": -0.846,
+            "ci95": [
+              -4.263,
+              3.799
+            ],
+            "p": 0.33
+          }
+        }
+      },
+      "cmi": 24.850306765981035,
+      "verdict": "not shown at 1 seed",
+      "config": {
+        "--rank": 8,
+        "--alpha": 16
+      }
+    },
+    "loss_full": {
+      "seeds": [
+        42
+      ],
+      "metrics": {
+        "chrf++_hi": {
+          "mean": 18.847,
+          "std": null,
+          "ci95": [
+            17.345,
+            20.489
+          ]
+        },
+        "chrf++_hi_norm": {
+          "mean": 19.77,
+          "std": null,
+          "ci95": [
+            18.246,
+            21.479
+          ]
+        },
+        "chrf++": {
+          "mean": 52.134,
+          "std": null,
+          "ci95": [
+            49.827,
+            54.433
+          ]
+        },
+        "chrf++_norm": {
+          "mean": 53.495,
+          "std": null,
+          "ci95": [
+            51.251,
+            55.668
+          ]
+        },
+        "chrf++_fold": {
+          "mean": 53.214,
+          "std": null,
+          "ci95": [
+            50.958,
+            55.44
+          ]
+        },
+        "bleu": {
+          "mean": 42.388,
+          "std": null,
+          "ci95": [
+            38.928,
+            45.716
+          ]
+        },
+        "rouge_l": {
+          "mean": 0.516,
+          "std": null,
+          "ci95": [
+            0.4914,
+            0.541
+          ]
+        },
+        "wer": {
+          "mean": 0.626,
+          "std": null,
+          "ci95": [
+            0.5947,
+            0.6577
+          ]
+        },
+        "ter": {
+          "mean": 64.123,
+          "std": null,
+          "ci95": [
+            61.196,
+            67.121
+          ]
+        }
+      },
+      "comparison": {
+        "vs_system": "ablation:reference",
+        "vs_hyp_files": [
+          "/content/drive/MyDrive/lrcs-ablation/hyps/abl.reference.s42.txt"
+        ],
+        "metrics": {
+          "chrf++_hi": {
+            "diff": -0.772,
+            "ci95": [
+              -2.289,
+              0.728
+            ],
+            "p": 0.829
+          },
+          "chrf++_hi_norm": {
+            "diff": -0.678,
+            "ci95": [
+              -2.271,
+              0.893
+            ],
+            "p": 0.775
+          },
+          "chrf++": {
+            "diff": 0.193,
+            "ci95": [
+              -1.853,
+              2.301
+            ],
+            "p": 0.482
+          },
+          "chrf++_norm": {
+            "diff": -0.039,
+            "ci95": [
+              -2.132,
+              2.093
+            ],
+            "p": 0.559
+          },
+          "bleu": {
+            "diff": 2.331,
+            "ci95": [
+              -0.677,
+              5.155
+            ],
+            "p": 0.073
+          },
+          "rouge_l": {
+            "diff": 0.0101,
+            "ci95": [
+              -0.0125,
+              0.0319
+            ],
+            "p": 0.223
+          },
+          "wer": {
+            "diff": -0.0093,
+            "ci95": [
+              -0.044,
+              0.0268
+            ],
+            "p": 0.305
+          },
+          "ter": {
+            "diff": -0.651,
+            "ci95": [
+              -3.725,
+              2.461
+            ],
+            "p": 0.367
+          }
+        }
+      },
+      "cmi": 22.79807146261636,
+      "verdict": "not shown at 1 seed",
+      "config": {
+        "--loss-on": "full"
+      }
+    },
+    "load_best": {
+      "seeds": [
+        42
+      ],
+      "metrics": {
+        "chrf++_hi": {
+          "mean": 20.597,
+          "std": null,
+          "ci95": [
+            18.807,
+            22.569
+          ]
+        },
+        "chrf++_hi_norm": {
+          "mean": 21.358,
+          "std": null,
+          "ci95": [
+            19.517,
+            23.337
+          ]
+        },
+        "chrf++": {
+          "mean": 50.715,
+          "std": null,
+          "ci95": [
+            48.296,
+            53.328
+          ]
+        },
+        "chrf++_norm": {
+          "mean": 52.357,
+          "std": null,
+          "ci95": [
+            49.851,
+            54.975
+          ]
+        },
+        "chrf++_fold": {
+          "mean": 52.115,
+          "std": null,
+          "ci95": [
+            49.621,
+            54.678
+          ]
+        },
+        "bleu": {
+          "mean": 36.223,
+          "std": null,
+          "ci95": [
+            32.462,
+            40.161
+          ]
+        },
+        "rouge_l": {
+          "mean": 0.496,
+          "std": null,
+          "ci95": [
+            0.472,
+            0.5232
+          ]
+        },
+        "wer": {
+          "mean": 0.668,
+          "std": null,
+          "ci95": [
+            0.6213,
+            0.7196
+          ]
+        },
+        "ter": {
+          "mean": 67.866,
+          "std": null,
+          "ci95": [
+            63.058,
+            73.186
+          ]
+        }
+      },
+      "comparison": {
+        "vs_system": "ablation:reference",
+        "vs_hyp_files": [
+          "/content/drive/MyDrive/lrcs-ablation/hyps/abl.reference.s42.txt"
+        ],
+        "metrics": {
+          "chrf++_hi": {
+            "diff": 0.978,
+            "ci95": [
+              -0.624,
+              2.58
+            ],
+            "p": 0.139
+          },
+          "chrf++_hi_norm": {
+            "diff": 0.91,
+            "ci95": [
+              -0.742,
+              2.558
+            ],
+            "p": 0.157
+          },
+          "chrf++": {
+            "diff": -1.226,
+            "ci95": [
+              -3.214,
+              0.806
+            ],
+            "p": 0.906
+          },
+          "chrf++_norm": {
+            "diff": -1.178,
+            "ci95": [
+              -3.168,
+              0.894
+            ],
+            "p": 0.892
+          },
+          "bleu": {
+            "diff": -3.834,
+            "ci95": [
+              -7.03,
+              -0.538
+            ],
+            "p": 0.99
+          },
+          "rouge_l": {
+            "diff": -0.0095,
+            "ci95": [
+              -0.0316,
+              0.0125
+            ],
+            "p": 0.809
+          },
+          "wer": {
+            "diff": 0.0333,
+            "ci95": [
+              -0.0088,
+              0.0852
+            ],
+            "p": 0.923
+          },
+          "ter": {
+            "diff": 3.092,
+            "ci95": [
+              -1.261,
+              8.13
+            ],
+            "p": 0.909
+          }
+        }
+      },
+      "cmi": 26.496966774020454,
+      "verdict": "not shown at 1 seed",
+      "config": {
+        "--load-best": null
+      }
+    }
+  },
+  "gpu_hours": {
+    "this_ablation": 11.613,
+    "project_total": 15.441,
+    "allocation": 165
+  }
+}
