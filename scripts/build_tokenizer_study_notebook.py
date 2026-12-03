@@ -284,12 +284,49 @@ DECISION_RULES = {
                    "after the metric was chosen. It is the reason this rule exists, not "
                    "evidence for it; this rule is judged on a fresh run."),
   },
+  "H2_prime_wide": {
+    "registered": "2026-12-02",
+    "metric": "chrf++_hi",
+    "claim": ("H2_prime holds out of sample: on four backbones whose produced-Hindi quality "
+              "was unknown when this rule was written, pretraining exposure (per-byte NLL on "
+              "Hinglish) predicts chrf++_hi and spelling-variant burden does not."),
+    "held_out_labels": ["Mistral-7B", "Aya-expanse-8B", "Airavata-7B", "Qwen3-8B"],
+    "in_sample_labels": ["Qwen2.5-7B", "Llama-3.1-8B", "Gemma-2-9B", "BLOOMZ-7b1"],
+    "in_sample_prior": {
+        "source": "results/tokenizer_study_20261201T210340Z/out/scores.json (greedy; byte-identical to the first run)",
+        "chrf_hi":      {"Qwen2.5-7B": 13.32, "Llama-3.1-8B": 22.21, "Gemma-2-9B": 9.83, "BLOOMZ-7b1": 6.76},
+        "per_byte_nll": {"Qwen2.5-7B": 1.550, "Llama-3.1-8B": 1.485, "Gemma-2-9B": 1.620, "BLOOMZ-7b1": 1.793},
+        "burden":       {"Qwen2.5-7B": 1.832, "Llama-3.1-8B": 1.836, "Gemma-2-9B": 1.595, "BLOOMZ-7b1": 1.750},
+        "rho_nll_chrf_hi": -1.0, "rho_burden_chrf_hi": 0.8,
+    },
+    "test": ("Spearman rho of per-byte NLL, and of burden, against zero-shot chrf++_hi over the "
+             "pooled panel (in-sample + held-out), AND the sign of rho(NLL, chrf++_hi) over the "
+             "four held-out backbones alone"),
+    "supports": ("pooled n >= 7 AND rho(NLL, chrf++_hi) <= -0.6 AND rho(burden, chrf++_hi) > -0.6 "
+                 "AND rho(NLL, chrf++_hi) < 0 on the held-out four alone"),
+    "refutes_pooled":   "pooled n >= 7 AND rho(burden, chrf++_hi) <= -0.6 AND rho(NLL, chrf++_hi) > -0.6",
+    "refutes_held_out": "rho(NLL, chrf++_hi) >= 0 on the held-out four alone (exposure fails to transfer)",
+    "inconclusive": ("fewer than 3 held-out backbones scored, pooled n < 7, both predictors clear "
+                     "-0.6, or neither does - reported as such, never reinterpreted"),
+    "not_judged_if": "the chrf++_hi validity rule is REJECTED on this corpus",
+    "paired_probe": ("Qwen3-8B and Qwen2.5-7B share a tokenizer family; if Part A measures their "
+                     "burdens within 0.02 of each other, H2_prime predicts sign(chrf_hi[Qwen3] - "
+                     "chrf_hi[Qwen2.5]) == sign(NLL[Qwen2.5] - NLL[Qwen3]). Reported as a diagnostic, "
+                     "not judged: one pair is one pair."),
+    "budget_note": "about 0.8 GPU-h on a T4 for 8 backbones (0.36 measured for 4 on 2026-12-01)",
+    "motivation": ("The 2026-12-01 H2_prime verdict (SUPPORTS, rho_nll -1.0, n 4) was judged on "
+                   "generations byte-identical to the ones that motivated the rule, so it is not "
+                   "independent evidence. This rule is the independent test: the four held-out "
+                   "backbones were chosen for scale and Hindi exposure before any was run."),
+  },
   "notes": [
     "n is small by construction. A correlation over 4-6 points is suggestive, not conclusive,",
     "and is reported that way whatever its sign.",
     "hi_roman is a 30-line fixture; H1 is judged on hi_deva, which is corpus-grade.",
     "H2 stays on raw chrF++ exactly as first registered and is reported beside H2_prime as",
     "the superseded primary's verdict. Neither is re-judged on the other's metric.",
+    "H2 and H2_prime are computed over whatever panel ran; their n=4 verdicts of 2026-12-01",
+    "stand in results/tokenizer_study_20261201T210340Z/. H2_prime_wide is the held-out test.",
   ],
 }
 pathlib.Path("out").mkdir(exist_ok=True)
@@ -322,6 +359,10 @@ accepted each licence. Two minutes, once per account:
 |---|---|
 | Llama-3.1-8B-Instruct | huggingface.co/meta-llama/Llama-3.1-8B-Instruct |
 | Gemma-2-9B-it | huggingface.co/google/gemma-2-9b-it |
+| aya-expanse-8b (wider panel, auto-approved on click) | huggingface.co/CohereLabs/aya-expanse-8b |
+| Airavata (wider panel, auto-approved on click) | huggingface.co/ai4bharat/Airavata |
+
+Mistral-7B-Instruct-v0.3 and Qwen3-8B are open.
 
 Then create a **read** token at huggingface.co/settings/tokens.
 
@@ -365,7 +406,8 @@ code('''
 # before spending GPU time rather than failing midway through the panel.
 from huggingface_hub import HfApi
 
-GATED = ["meta-llama/Llama-3.1-8B-Instruct", "google/gemma-2-9b-it"]
+GATED = ["meta-llama/Llama-3.1-8B-Instruct", "google/gemma-2-9b-it",
+         "CohereLabs/aya-expanse-8b", "ai4bharat/Airavata"]
 ACCESS = {}
 if HF_TOKEN:
     api = HfApi(token=HF_TOKEN)
@@ -405,6 +447,13 @@ TOKENIZER_PANEL = {
     "ai4bharat/IndicBARTSS":            "IndicBART",     # Indic-specialised
     "meta-llama/Llama-3.1-8B-Instruct": "Llama-3.1-8B",  # gated
     "google/gemma-2-9b-it":             "Gemma-2-9B",    # gated
+    # The wider panel of 2026-12-02: four more scale-matched backbones, held out for
+    # H2' (section 4). Each is measured under its own tokenizer; Qwen3 is kept separate
+    # from Qwen2.5 on purpose, so the two tokenizers are compared rather than assumed equal.
+    "mistralai/Mistral-7B-Instruct-v0.3": "Mistral-7B",     # open
+    "CohereLabs/aya-expanse-8b":          "Aya-expanse-8B", # auto-gated, multilingual incl. Hindi
+    "ai4bharat/Airavata":                 "Airavata-7B",    # auto-gated, Hindi-extended Llama-2
+    "Qwen/Qwen3-8B":                      "Qwen3-8B",       # open, Qwen2.5's tokenizer family
 }
 
 # Scale-matched subset for Part B. Parameter counts are stated so the constraint
@@ -421,9 +470,16 @@ GENERATION_PANEL = {
     # the burden measured there is this model's burden. The gate cell below proves
     # that at run time instead of asking the reader to take it on trust.
     "bigscience/bloomz-7b1":            ("BLOOMZ-7b1",   7.1, "bigscience/bloomz-560m"),
+    # Held out for H2'_wide. Their chrf++_hi was unknown when the rule below was written.
+    "mistralai/Mistral-7B-Instruct-v0.3": ("Mistral-7B",     7.2, "mistralai/Mistral-7B-Instruct-v0.3"),
+    "CohereLabs/aya-expanse-8b":          ("Aya-expanse-8B", 8.0, "CohereLabs/aya-expanse-8b"),
+    "ai4bharat/Airavata":                 ("Airavata-7B",    6.9, "ai4bharat/Airavata"),
+    "Qwen/Qwen3-8B":                      ("Qwen3-8B",       8.2, "Qwen/Qwen3-8B"),
 }
+_sizes = [v[1] for v in GENERATION_PANEL.values()]
 print("tokenizer panel :", len(TOKENIZER_PANEL), "entries")
-print("generation panel:", len(GENERATION_PANEL), "entries, 7.1-9.2B (scale-matched)")
+print(f"generation panel: {len(GENERATION_PANEL)} entries, {min(_sizes):.1f}-{max(_sizes):.1f}B "
+      f"(scale-matched, ratio {max(_sizes) / min(_sizes):.2f})")
 ''')
 
 code('''
@@ -719,12 +775,16 @@ def build_prompt(tok, src):
     msgs = [{"role": "system", "content": SYSTEM},
             {"role": "user", "content": f"Translate to Hinglish:\\n{src}"}]
     try:
-        return tok.apply_chat_template(msgs, add_generation_prompt=True, tokenize=False)
+        # Qwen3 reasons by default and would spend the token budget inside <think>;
+        # templates that do not know the variable ignore it (extra kwargs go to Jinja).
+        return tok.apply_chat_template(msgs, add_generation_prompt=True, tokenize=False,
+                                       enable_thinking=False)
     except Exception:
         pass
     try:                                    # no system role (Gemma): fold it in
         merged = [{"role": "user", "content": f"{SYSTEM}\\n\\nTranslate to Hinglish:\\n{src}"}]
-        return tok.apply_chat_template(merged, add_generation_prompt=True, tokenize=False)
+        return tok.apply_chat_template(merged, add_generation_prompt=True, tokenize=False,
+                                       enable_thinking=False)
     except Exception:                       # no template at all: plain completion
         return f"{SYSTEM}\\n\\nEnglish: {src}\\nHinglish:"
 
@@ -1243,6 +1303,87 @@ pathlib.Path("out/h2_prime_correlation.json").write_text(json.dumps(
      "rule": DECISION_RULES["H2_prime"],
      "h2_on_raw_chrf_unchanged": {"rho_burden_chrf": rho if n >= 3 else NAN,
                                   "note": "H2's verdict is in out/h2_correlation.json, as registered"}},
+    indent=2), encoding="utf-8")
+''')
+
+# ------------------------------------------------- 9c. H2' wide, held out
+
+md("""
+## 9c · H2′ wide — the held-out test
+
+Registered in section 4 on 2026-12-02 with four backbones named before any of them ran:
+Mistral-7B-Instruct-v0.3, aya-expanse-8b, Airavata, Qwen3-8B. The 2026-12-01 verdict in 9b was
+judged on generations byte-identical to the ones that motivated the rule, so it could not be
+independent. This cell is. The rule needs the pooled correlation to clear −0.6 for one
+predictor and miss it for the other, *and* exposure to keep its sign on the held-out four
+alone. Either failure is reported as what it is.
+""")
+
+code('''
+WIDE = DECISION_RULES["H2_prime_wide"]
+held = [l for l in labels if l in WIDE["held_out_labels"]]
+in_s = [l for l in labels if l in WIDE["in_sample_labels"]]
+missing_held = [l for l in WIDE["held_out_labels"] if l not in labels]
+print(f"pooled n = {n}: in-sample {in_s}, held-out {held}")
+if missing_held:
+    print(f"held-out backbones not scored: {missing_held} "
+          f"(see SKIPPED: {[SKIPPED.get(l) for l in missing_held]})")
+
+def _xy(ls, key):
+    return [SCORES[l][key] for l in ls], [SCORES[l]["chrf++_hi"] for l in ls]
+
+rho_b_all = rho_n_all = rho_n_held = rho_b_held = NAN
+ci_b_all = ci_n_all = [NAN, NAN]
+if not VALIDITY or not VALIDITY["accepted"]:
+    vw = "NOT JUDGED: chrf++_hi is rejected by its validity rule on this corpus."
+elif len(held) < 3 or n < 7:
+    vw = (f"INCONCLUSIVE by construction: {len(held)} held-out backbones scored, pooled n = {n}; "
+          "the rule needs 3 and 7.")
+else:
+    rho_b_all, rho_n_all = spearman(*_xy(labels, "burden")), spearman(*_xy(labels, "per_byte_nll"))
+    ci_b_all, ci_n_all = boot_ci(*_xy(labels, "burden")), boot_ci(*_xy(labels, "per_byte_nll"))
+    rho_b_held, rho_n_held = spearman(*_xy(held, "burden")), spearman(*_xy(held, "per_byte_nll"))
+    print(f"pooled   rho(burden, chrF++_hi) = {rho_b_all:+.3f}  95% CI [{ci_b_all[0]:+.3f}, {ci_b_all[1]:+.3f}]")
+    print(f"pooled   rho(NLL,    chrF++_hi) = {rho_n_all:+.3f}  95% CI [{ci_n_all[0]:+.3f}, {ci_n_all[1]:+.3f}]")
+    print(f"held-out rho(burden, chrF++_hi) = {rho_b_held:+.3f}   (n = {len(held)})")
+    print(f"held-out rho(NLL,    chrF++_hi) = {rho_n_held:+.3f}   (n = {len(held)})")
+    if rho_n_all <= -0.6 and rho_b_all > -0.6 and rho_n_held < 0:
+        vw = ("SUPPORTS H2' out of sample: exposure predicts produced-Hindi quality on backbones "
+              "that were not used to write the rule; burden does not.")
+    elif rho_n_held >= 0:
+        vw = ("REFUTES H2' (held-out): per-byte NLL does not keep its sign on the four new "
+              "backbones. Exposure did not transfer.")
+    elif rho_b_all <= -0.6 and rho_n_all > -0.6:
+        vw = "REFUTES H2' (pooled): burden predicts produced-Hindi quality and model fit does not."
+    else:
+        vw = (f"INCONCLUSIVE under the pre-registered rule (pooled rho_nll {rho_n_all:+.3f}, "
+              f"rho_burden {rho_b_all:+.3f}, held-out rho_nll {rho_n_held:+.3f}).")
+    print("\\n" + "=" * 78); print(vw); print("=" * 78)
+
+# The paired probe: two backbones, one tokenizer family. Reported, not judged.
+probe = None
+if "Qwen3-8B" in SCORES and "Qwen2.5-7B" in SCORES:
+    q3, q25 = SCORES["Qwen3-8B"], SCORES["Qwen2.5-7B"]
+    d_burden = q3["burden"] - q25["burden"]
+    d_hi, d_nll = q3["chrf++_hi"] - q25["chrf++_hi"], q25["per_byte_nll"] - q3["per_byte_nll"]
+    same_tok = abs(d_burden) <= 0.02
+    holds = ((d_hi > 0) == (d_nll > 0)) if same_tok else None
+    probe = {"burden_delta": d_burden, "same_tokenizer_within_0_02": same_tok,
+             "chrf_hi_delta_qwen3_minus_qwen25": d_hi, "nll_advantage_qwen3": d_nll,
+             "prediction_holds": holds}
+    word = {True: "prediction holds", False: "prediction fails", None: "tokenizers differ, probe void"}[holds]
+    print(f"\\npaired probe Qwen3 vs Qwen2.5: burden delta {d_burden:+.4f}, "
+          f"chrf++_hi delta {d_hi:+.2f}, NLL advantage for Qwen3 {d_nll:+.4f} -> {word}")
+
+pathlib.Path("out/h2_prime_wide_correlation.json").write_text(json.dumps(
+    {"metric": "chrf++_hi", "pooled_n": n, "labels": labels, "held_out": held, "in_sample": in_s,
+     "held_out_missing": missing_held, "validity": VALIDITY,
+     "pooled": {"rho_burden": rho_b_all, "ci95_burden": ci_b_all,
+                "rho_nll": rho_n_all, "ci95_nll": ci_n_all},
+     "held_out_only": {"rho_burden": rho_b_held, "rho_nll": rho_n_held, "n": len(held)},
+     "per_backbone": {l: {k: SCORES[l][k] for k in ("chrf++_hi", "chrf++", "per_byte_nll", "burden", "copy_rate")}
+                      for l in labels},
+     "paired_probe": probe, "verdict": vw, "rule": WIDE},
     indent=2), encoding="utf-8")
 ''')
 
