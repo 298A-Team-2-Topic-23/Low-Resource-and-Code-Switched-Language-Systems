@@ -469,3 +469,66 @@ def test_the_stage2_budget_is_estimated_at_this_gpus_measured_cost():
     assert 'len(STAGE2) * len(PREREG["stage2_seeds"]) * RATE' not in src
     # and the report says whether the cap held, so a crossing is a recorded departure
     assert '"budget_held": BUDGET_HELD' in src and "recorded as a departure" in src
+
+
+# ------------------------------------------- the wider panel for H2' (2026-12-02)
+
+WIDE_HELD_OUT = {
+    "mistralai/Mistral-7B-Instruct-v0.3": "Mistral-7B",
+    "CohereLabs/aya-expanse-8b": "Aya-expanse-8B",
+    "ai4bharat/Airavata": "Airavata-7B",
+    "Qwen/Qwen3-8B": "Qwen3-8B",
+}
+
+
+def test_the_wider_panel_is_held_out_and_registered_before_any_model_loads():
+    """The 2026-12-01 H2' verdict was judged on generations byte-identical to the ones that
+    motivated the rule. The independent test names four more backbones, scale-matched, in
+    the rules cell before Part B loads anything, and judges them in a cell of their own
+    after H2' -- with the four labels, the in-sample priors and the refutation conditions
+    on the page."""
+    nb = _tokenizer_study()
+    gen = _literal_assignment(nb, "GENERATION_PANEL")
+    toks = _literal_assignment(nb, "TOKENIZER_PANEL")
+    for repo, label in WIDE_HELD_OUT.items():
+        assert repo in gen and gen[repo][0] == label, f"{repo} missing from the generation panel"
+        assert repo in toks and gen[repo][2] == repo, f"{repo} must be measured under its own tokenizer"
+    sizes = [e[1] for e in gen.values()]
+    assert max(sizes) / min(sizes) <= 1.5, f"panel spans {min(sizes)}-{max(sizes)}B: not scale-matched"
+
+    sources = ["".join(c["source"]) for c in nb["cells"]]
+    rules = next(i for i, s in enumerate(sources) if "decision_rules.json" in s and "write_text" in s)
+    assert '"H2_prime_wide"' in sources[rules]
+    for label in WIDE_HELD_OUT.values():
+        assert f'"{label}"' in sources[rules], f"{label} is not named as held out in the rules"
+    for key in ('"supports"', '"refutes_pooled"', '"refutes_held_out"', '"inconclusive"',
+                '"not_judged_if"', '"in_sample_prior"'):
+        assert key in sources[rules], f"the wide rule lacks {key}"
+    first_load = next(i for i, s in enumerate(sources) if "AutoModelForCausalLM.from_pretrained" in s)
+    h2p = next(i for i, s in enumerate(sources) if "h2_prime_correlation.json" in s)
+    wide = next(i for i, s in enumerate(sources) if "h2_prime_wide_correlation.json" in s)
+    assert rules < first_load < h2p < wide
+    assert "NOT JUDGED" in sources[wide] and 'WIDE["held_out_labels"]' in sources[wide]
+    assert "rho_n_held >= 0" in sources[wide], "the held-out refutation must be applied as written"
+
+
+def test_auto_gated_backbones_are_checked_before_gpu_time():
+    gated = _literal_assignment(_tokenizer_study(), "GATED")
+    for repo in ("CohereLabs/aya-expanse-8b", "ai4bharat/Airavata"):
+        assert repo in gated, f"{repo} is gated on the Hub and must be checked up front"
+
+
+def test_the_study_renders_every_chat_template_with_thinking_disabled():
+    """Qwen3-8B joins the panel and reasons by default; the generation keeps only the first
+    non-empty line, which would be the start of a <think> block. Every template render in
+    the notebook passes enable_thinking=False, which other templates ignore."""
+    calls = []
+    for src in _code_cells(_tokenizer_study()):
+        for node in ast.walk(ast.parse(src)):
+            if isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "apply_chat_template":
+                calls.append(node)
+    assert calls, "no apply_chat_template call in the study notebook"
+    for call in calls:
+        kws = {kw.arg: kw.value for kw in call.keywords}
+        assert "enable_thinking" in kws, "apply_chat_template rendered without enable_thinking"
+        assert isinstance(kws["enable_thinking"], ast.Constant) and kws["enable_thinking"].value is False
