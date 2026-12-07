@@ -1,6 +1,6 @@
 Any result that cannot be regenerated is treated here as not obtained. The
-repository was audited from a **fresh clone twice** — 11/09 and 12/05 — and the
-checklist below reports the state at the final commit.
+repository was audited from a **fresh clone three times** — 11/09, 12/05 and
+12/07 — and the checklist below reports the state at the final commit.
 
 !TABLE Reproducibility Checklist Against Final Main
 | Requirement | Status | Evidence |
@@ -11,7 +11,20 @@ checklist below reports the state at the final commit.
 | Dataset versioning | **Met** | Split manifest regenerates **byte-identically**; nightly CI re-verifies |
 | Documented hardware and runtime | **Met** | A100-SXM4-40GB (M1/M2), L4 (ablation), Apple M4 (pipeline, demo) |
 | README an outsider can follow | **Met** | Verified from a clean clone twice |
-| Automated tests | **Met** | **413 passed, 5 skipped** |
+| Automated tests | **Met** | **437 passed, 5 skipped**; **364 passed, 13 skipped** from a clean clone on the demo stack |
+
+**The 12/07 re-run, on the final commit.** A clone into an empty directory, a new virtual
+environment, and the pipeline run on the real corpus: install **exit 0**, tests **364 passed /
+13 skipped**, pipeline **exit 0 in 9.0 s**, and the split manifest regenerated
+**byte-identically** at 3,738/468/468 on a machine that had never run it. The fewer passes are
+the dependency set, not the code — the demo stack skips tests that need the full training stack,
+and the 12/05 audit recorded the same effect.
+
+One note on that run, because it is the kind of thing an audit exists to catch: the pipeline step
+was first invoked with a flag that does not exist, the script exited with a usage error, and the
+subsequent `git status` reported a clean tree **because nothing had run**. A clean status after a
+command that did not execute is not evidence of anything. The step was re-run correctly and the
+figures above are from that run.
 
 **The honest gap.** The course asks that another team clone the repository and
 run it without help, then report what happened. **No external team did this.**
