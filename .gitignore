@@ -54,3 +54,9 @@ data/sft/*/*.jsonl
 
 # MLX adapters and merged weights: large, and rebuildable from a recorded run.
 models/adapters/
+
+# Final report drafts. `python scripts/build_final_report.py` rebuilds this from the Markdown
+# under docs/, so a draft carrying [PENDING] items is not committed -- a draft in the repository
+# is a draft somebody can submit by mistake. Commit the submission copy deliberately, with
+# `git add -f`, once `--final` writes it with 0 open items. [298-89]
+reports/final/*.docx
