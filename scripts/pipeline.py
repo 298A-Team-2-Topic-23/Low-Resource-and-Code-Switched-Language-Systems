@@ -108,16 +108,49 @@ def command(*cmds):
     return run
 
 
+def pinned_hinge_sha256():
+    """The SHA-256 data/raw/MANIFEST.json pins for HinGE, or None."""
+    try:
+        files = json.loads(RAW_MANIFEST.read_text())["datasets"]["hinge"]["files"]
+        return files["hinge/HinGE.csv"]["sha256"]
+    except (OSError, KeyError, ValueError):
+        return None
+
+
 def place_csv(ctx, log):
-    """extract, second half: put the corpus where the transform stage reads it."""
+    """extract, second half: put the corpus where the transform stage reads it.
+
+    A local file (--input) is checked against the hash data/raw/MANIFEST.json
+    pins for HinGE. If it is that release, it is also put where the validate
+    stage reads, so a run from a local copy covers every stage the download
+    path does. Any other file still runs through the pipeline, but is not
+    validated as HinGE, and the report says so."""
     src = Path(ctx["input"]) if ctx.get("input") else HF_CSV
     if not src.exists():
         return 2, "no corpus at {}".format(rel(src))
     if src.resolve() != PIPELINE_CSV.resolve():
         PIPELINE_CSV.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, PIPELINE_CSV)
-    log.write("corpus {} sha256 {}\n".format(rel(PIPELINE_CSV), sha256(PIPELINE_CSV)))
+    digest, pinned = sha256(PIPELINE_CSV), pinned_hinge_sha256()
+    ctx["is_pinned_hinge"] = digest == pinned
+    log.write("corpus {} sha256 {}\n".format(rel(PIPELINE_CSV), digest))
+    log.write("pinned HinGE sha256 {}: {}\n".format(
+        pinned, "MATCH, this is the pinned release" if ctx["is_pinned_hinge"]
+        else "no match, so the validate stage is skipped"))
+    if ctx["is_pinned_hinge"] and HF_CSV.resolve() != PIPELINE_CSV.resolve():
+        HF_CSV.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(PIPELINE_CSV, HF_CSV)
     return 0, ""
+
+
+def only_pinned(stage_run):
+    """Run a stage only on the pinned HinGE release; otherwise skip it, saying why."""
+    def run(ctx, log):
+        if ctx.get("is_pinned_hinge") is False:
+            log.write("skipped: the input is not the pinned HinGE release\n")
+            return 0, "skipped: input is not the pinned HinGE release"
+        return stage_run(ctx, log)
+    return run
 
 
 RAW_MANIFEST = REPO_ROOT / "data" / "raw" / "MANIFEST.json"
@@ -181,13 +214,13 @@ STAGES = [
               [PY, "scripts/fetch_data.py", "--only", "hinge"],
               [PY, "scripts/fetch_data.py", "--verify", "--only", "hinge"])), place_csv)(ctx, log),
           outputs=("data/raw/hinge/HinGE.csv", "data/raw/hinge.csv"), modes=("hf",)),
-    Stage("extract", "Use the local corpus file given with --input",
+    Stage("extract", "Use the local corpus file and check it against the pinned HinGE hash",
           place_csv, outputs=("data/raw/hinge.csv",), modes=("csv",)),
     Stage("validate", "Check the raw corpus for misaligned rows before building on it",
-          command([PY, "scripts/validate_raw.py", "--only", "hinge",
-                   "--fail-on-misalignment", MISALIGNMENT_GATE,
-                   "--out", "{run}/reports/raw_validation.json"]),
-          outputs=("{run}/reports/raw_validation.json",), modes=("hf",)),
+          only_pinned(command([PY, "scripts/validate_raw.py", "--only", "hinge",
+                               "--fail-on-misalignment", MISALIGNMENT_GATE,
+                               "--out", "{run}/reports/raw_validation.json"])),
+          outputs=("{run}/reports/raw_validation.json",), modes=("hf", "csv")),
     Stage("transform", "Ingest, clean with six filters, split under the leakage gate, statistics",
           command([PY, "scripts/run_pipeline.py", "{source_args}", "--seed", "{seed}",
                    "--processed-dir", "{processed}", "--manifest-dir", "{run}/manifests",

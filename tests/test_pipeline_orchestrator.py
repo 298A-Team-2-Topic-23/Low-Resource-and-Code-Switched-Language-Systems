@@ -35,7 +35,8 @@ def test_stage_lists_per_mode():
     names = lambda mode: [s.name for s in pl.stages_for(mode)]
     assert names("hf") == ["extract", "validate", "transform", "verify", "prepare", "load",
                            "query", "monitor"]
-    assert names("csv") == ["extract", "transform", "verify", "prepare", "load", "query", "monitor"]
+    assert names("csv") == ["extract", "validate", "transform", "verify", "prepare", "load",
+                            "query", "monitor"]
     assert names("synthetic") == ["transform", "load", "query", "monitor"]
 
 
@@ -87,3 +88,17 @@ def test_only_timestamp_changes_in_the_raw_manifest_are_ignored():
     c = {"generated": "t2", "datasets": {"hinge": {"sha256": "y", "retrieved": "t2"}}}
     assert pl._without_timestamps(a) == pl._without_timestamps(b)
     assert pl._without_timestamps(a) != pl._without_timestamps(c)
+
+
+def test_a_local_file_that_is_not_pinned_hinge_skips_validate(tmp_path, monkeypatch):
+    other = tmp_path / "other.csv"
+    other.write_text("english,hinglish\nhello there,hello wahan\n", encoding="utf-8")
+    monkeypatch.setattr(pl, "PIPELINE_CSV", tmp_path / "placed.csv")
+    monkeypatch.setattr(pl, "HF_CSV", tmp_path / "hf.csv")
+    ctx = {"input": str(other)}
+    log = (tmp_path / "log.txt").open("w")
+    assert pl.place_csv(ctx, log) == (0, "")
+    rc, detail = pl.only_pinned(lambda c, l: (9, "should not run"))(ctx, log)
+    log.close()
+    assert ctx["is_pinned_hinge"] is False and rc == 0 and detail.startswith("skipped")
+    assert not (tmp_path / "hf.csv").exists()      # never placed where validate reads
