@@ -5,6 +5,15 @@ against `main` at `fa68295`. This is the second pass requested by
 `reports/audit/reproducibility_2026-11-09.md`. Compare exits and timings against
 `commands_2026-11-09.tsv`; this pass's log is `commands_2026-12-05.tsv`.
 
+> **Amendment, 6 December 2026 (Waghmare, 298-88).** One finding row was corrected: the
+> `results/results.jsonl` row read "remains a synthetic smoke table… Do not cite
+> `results.jsonl` as M1/M2". That is too broad — the file's smoke rows are individually
+> labelled and rows 9–11 are the real three-seed A100 runs that report §4.5 cites. The row now
+> says which rows are which, and keeps the part of the finding that does hold (those rows carry
+> no `chrf++_hi`, because they were scored without `--ref-jsonl`). The correction is marked in
+> the row's "vs 9 Nov" column. Nothing else in this audit was changed; the method, the step
+> log and every other finding stand as Shevkar committed them.
+
 ## Method
 
 Same method as 9 November:
@@ -34,7 +43,7 @@ tip of `main` with a fuller dependency set; the demo stack on a clean clone yiel
 | **High (still)** | **README quickstart still overwrites committed real-data results.** The bare command `python scripts/run_pipeline.py --synthetic --n-synthetic 1200 --seed 42` (still in README) rewrites `reports/data_statistics.json` and `fig1–4` with synthetic values. The Makefile path is safe; the documented one-liner is not. Owner: Shevkar (README → `out/demo` or point at `make demo-298-70`). | still open | 07 |
 | **Fixed** | Committed `reports/data_statistics.json` now includes the `stages` block and `"synthetic": false`. | was Medium | 13 |
 | Medium | Full training stack still cannot install on the team's Macs (`bitsandbytes` Linux/Windows wheels only). Full stack is Linux + CUDA; demo stack is what a Mac clone gets. Owner: Singh. | still open | dry-run |
-| Medium | `results/results.jsonl` remains a synthetic smoke table. Reportable numbers now live under `results/tokenizer_study_*`, `results/ablation_*`, and `reports/m1_m2_comparison.md`. Do not cite `results.jsonl` as M1/M2. | reframed | 18 |
+| Medium | `results/results.jsonl` **mixes smoke rows with reportable ones, and the smoke rows are labelled.** Rows 1–3 and 6–8 carry `[SMOKE, NOT REPORTABLE]` / `SMOKE, NOT REPORTABLE` in the `system` field — 48 synthetic lines on a 0.5B stand-in. Rows 9–11 are the **real 11 November A100 runs** on 197 HinGE sources at 3 seeds (M1 0-shot 40.666, M1 5-shot 38.474, M2 QLoRA 51.683), and rows 12–17 are the 1 December chrF++_hi re-scores with anchors and validity verdict. So cite rows 9–11 for M1/M2, as §4.5 does; do not cite the labelled smoke rows. **Read the `system` field before quoting any row.** Caveat that does apply: rows 9–11 have `ref_file: null` — they were scored with `--ref`, not `--ref-jsonl`, which is why they carry no `chrf++_hi`. | corrected 6 Dec (Waghmare); was "remains a synthetic smoke table" | 18 |
 | Medium | Figures still differ pixel-wise across machines (font fallback). Data identical. | still open | 13, 22–24 |
 | Low | `tokenizer_fertility.py --tokenizer Qwen/…` still needs the full stack under `requirements-demo.txt`. | still open | 10 |
 | Low | `build_workbook2.py` / `build_report.py` still need `requirements-report.txt`, which the README install block still omits. | still open | 26, 30–32 |

@@ -184,10 +184,36 @@ Even taking the result at its best, three things do not go the project's way.
   8 and dropping completion-only loss masking both look like they change almost nothing — which
   would be a genuine finding about where the method's value sits, and the project cannot claim it
   because it did not buy the seeds.
-- **The compute projection is over its own cap.** `python scripts/run_summary.py` reports
-  **15.441 GPU-hours spent of 165** and a forward projection of **169.44 — over by 4.44** —
-  because the ablation's 11.613 hours were spent outside any 298-72 arm allocation. The budget
-  was the artifact that was supposed to prevent exactly this.
+- **The compute ledger cannot currently answer whether the project is over its cap, and that is
+  the finding.** `python scripts/run_summary.py` reports **15.441 GPU-hours spent of 165** and a
+  forward projection of **169.44 against the 165 cap — over by 4.44.** But that projection is
+  not trustworthy, and the reason is visible in the same output: every one of the 15.441 hours
+  is classified **`pre-contract` — "spent; not an arm"** — while the `M1` and `M2` arm rows both
+  still read **0.000 spent** against allocations of 2 and 25. M1 and M2 were trained and scored
+  in November, so those hours exist twice in the projection: once in the 15.441 actually spent,
+  and again inside the 154 of allocation that still reserves 27 for work already done.
+
+  **So §8.3 and this section are not in conflict, and neither figure should be quoted alone.**
+  §8.3's **154 against 165, 11 hours of reserve** is the 298-72 allocation across all eight arms
+  (M1 2, M2 25, baseline 15, M3 36, Control A 20, Control B 11, M4 25, inference 20), of which
+  its build-order table lists the 127 still to run. `run_summary.py` adds 15.441 to that 154
+  without deducting what the spend already covers. The arithmetic is right in both places; the
+  **attribution** is wrong, because no run record is booked against an arm.
+
+  What can be said without the ledger: **15.441 GPU-hours have been spent of a 165-hour cap**,
+  the largest single consumer is the seven-arm ablation at **11.613**, and that ablation was not
+  in the 298-72 plan at all — it is genuinely unbudgeted work, and it is the work §6.5.2 builds
+  its central finding on. Whether the total plan still fits inside 165 depends on a decision
+  nobody has made: whether the cap covers hours already spent. **Fixing the attribution so
+  `run_summary.py` charges each run to its arm is 298B's first budget action**, and until then
+  this report quotes the spend (15.441) and the allocation (154) separately rather than a
+  projection that mixes them.
+  Neither number is wrong; the project has simply never decided which accounting the 165 cap
+  refers to, and the two sections of this report were written from the two different answers.
+  **Deciding that is 298B's first budget action**, and until it is decided the honest statement
+  is the conservative one: counting everything spent and everything planned, the project is
+  4.44 GPU-hours over a cap it set itself, and the overrun is the ablation — which was worth
+  running, and which §6.5.2 uses as its central finding.
 
 ## 6.5.6 Known gaps, named
 
