@@ -135,6 +135,10 @@ class ErrorAnalysisSheetTest(unittest.TestCase):
         self.assertEqual(result["counts"]["M1"]["with_a_failure_code"], 50)
         self.assertEqual(result["counts"]["M2"]["OK"], 50)
         self.assertEqual(result["counts"]["M2"]["with_a_failure_code"], 0)
+        self.assertEqual((result["counts"]["M1"]["not_acceptable"],
+                          result["counts"]["M2"]["not_acceptable"]), (50, 0))
+        self.assertEqual(result["counts_in_failures"]["M1"]["switching"], 50)
+        self.assertEqual(result["counts_in_failures"]["M2"]["OK"], 0)
         self.assertEqual(result["agreement"], "overlap sheet not yet coded")
 
     def test_incomplete_or_inconsistent_coding_is_refused(self):

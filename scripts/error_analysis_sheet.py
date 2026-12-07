@@ -270,14 +270,20 @@ def summarise(run_dir):
         by_system[k["system"]][int(k["line"])] = row
     lines = sorted(next(iter(by_system.values())))
 
-    result = {"complete": True, "rates": {}, "counts": {}, "differences": {},
+    result = {"complete": True, "rates": {}, "counts": {}, "counts_in_failures": {},
+              "differences": {},
               "reference_artifacts": {}, "automatic": {}, "agreement": {}}
     for s in systems:
         rows = [by_system[s][line] for line in lines]
+        failed = [r for r in rows if not coded[r["row_id"]][1]]
         result["counts"][s] = dict(
             {code: sum(code in coded[r["row_id"]][0] for r in rows) for code in CODES},
-            outputs=len(rows),
+            outputs=len(rows), not_acceptable=len(failed),
             with_a_failure_code=sum("OK" not in coded[r["row_id"]][0] for r in rows))
+        # The same codes over the failure cases alone: the outputs marked not acceptable.
+        result["counts_in_failures"][s] = dict(
+            {code: sum(code in coded[r["row_id"]][0] for r in failed) for code in CODES},
+            **{cat: sum(has(coded[r["row_id"]][0], cat) for r in failed) for cat in CATEGORIES})
         result["rates"][s] = {cat: round(sum(has(coded[r["row_id"]][0], cat) for r in rows)
                                          / len(rows), 4) for cat in CATEGORIES}
         result["rates"][s]["acceptable"] = round(
