@@ -16,6 +16,10 @@ nothing else, so a choice made after seeing outputs has nowhere to hide.
 The codebook's amendment of 6 December 2026 compares M1 with M2, because M3 and M4 were never
 trained. summarise therefore also reports M1-minus-M2, and the count of each code per system.
 
+  align       the hypothesis files kept under results/ hold one line per unique test source, in
+              the order of data/sft/hinge/test_references.jsonl. align repeats each line once per
+              reference, which is the one-line-per-record layout that sheet reads
+
 Usage
 -----
   python scripts/error_analysis_sheet.py sheet \\
@@ -31,6 +35,7 @@ each --system file is aligned with --src.
 
 import argparse
 import csv
+import hashlib
 import json
 import random
 import statistics
@@ -115,6 +120,38 @@ def write_csv(path, columns, rows):
 def read_csv(path):
     with open(path, encoding="utf-8", newline="") as handle:
         return list(csv.DictReader(handle))
+
+
+def sha256(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def align(references, systems, out_dir):
+    """Per-source hypothesis files to the per-record layout. Changes no text and no order."""
+    records = [json.loads(line) for line in read_lines(references)]
+    outputs = {}
+    for name, path in systems.items():
+        outputs[name] = read_lines(path)
+        if len(outputs[name]) != len(records):
+            sys.exit("{} has {} lines, {} has {} sources".format(
+                name, len(outputs[name]), references, len(records)))
+    src, ref, aligned = [], [], {name: [] for name in systems}
+    for i, record in enumerate(records):
+        for reference in record["references"]:
+            src.append(record["english"])
+            ref.append(reference)
+            for name in systems:
+                aligned[name].append(outputs[name][i])
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    for name, lines in [("src", src), ("ref", ref)] + list(aligned.items()):
+        (out / (name + ".txt")).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    meta = {"references": str(references), "references_sha256": sha256(references),
+            "sources": len(records), "records": len(src),
+            "system_files": {name: {"path": str(path), "sha256": sha256(path)}
+                             for name, path in systems.items()}}
+    (out / "inputs.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    return meta
 
 
 def make_sheet(src, ref, systems, out_dir, n=N_SOURCES, overlap=N_OVERLAP, seed=SEED):
@@ -304,8 +341,17 @@ def main(argv=None):
     s.add_argument("--out-dir", required=True)
     m = sub.add_parser("summarise")
     m.add_argument("--dir", required=True)
+    a = sub.add_parser("align")
+    a.add_argument("--references", required=True)
+    a.add_argument("--system", action="append", required=True, metavar="NAME=PATH")
+    a.add_argument("--out-dir", required=True)
     args = ap.parse_args(argv)
 
+    if args.command == "align":
+        meta = align(args.references, OrderedDict(item.split("=", 1) for item in args.system),
+                     args.out_dir)
+        print("wrote {records} records for {sources} sources".format(**meta))
+        return 0
     if args.command == "sheet":
         systems = OrderedDict(item.split("=", 1) for item in args.system)
         meta = make_sheet(args.src, args.ref, systems, args.out_dir)
