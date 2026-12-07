@@ -113,4 +113,53 @@ code with alpha below 0.667 is reported with its results marked as unreliable, n
 
 ## Changelog
 
-No changes since the version committed on 9 November 2026.
+The text above is the version committed on 9 November 2026 (`a5162cb`) and is unchanged.
+
+### 6 December 2026: amendment 1, the systems compared
+
+**What changes.** The *Systems* row of the sample table. Registered: M2, M3 and M4, each at
+training seed 13. Amended: **M1 zero-shot and M2 QLoRA**.
+
+| System | File | Seed |
+|---|---|---|
+| M1 zero-shot | `results/m1.test.txt` | None applies: nothing is trained and decoding is greedy |
+| M2 QLoRA | `results/ablation_20261202T101212Z/hyps/abl.reference.s13.txt` | Training seed **13**, as registered |
+
+**Why.** M3 and M4 were never trained in 298A. No adapter and no output exists for either, and
+section 8 schedules both for 298B. The registered comparison cannot be run this semester. M1 and
+M2 are the two systems that exist.
+
+**Which M2 file, and why that one.** The registered seed is 13, so the file is the seed-13 output
+of the M2 recipe. The generations of the 11 November A100 run were not retained (section 6.5.4).
+The 2 December ablation's `reference` arm is the same recipe re-run on an L4 with its outputs
+kept, and it is the only seed-13 M2 output that exists. `results/m2.s42.test.txt` is not used: it
+is seed 42, and it is the 500-iteration MLX run that section 6.5 describes as undertrained.
+
+**What stays exactly as registered.** The surface and its frozen split, the unit, the 50 sources
+and seed 84, the pairing, the references shown, the blinding, the nine codes and their four rules,
+the acceptability judgement, the reference-artifact computation and the reliability analysis.
+There are now 100 outputs to code, not 150. The overlap sheet stays at 30 rows.
+
+**What happens to the analysis.**
+
+- The primary question, whether M3's gain is concentrated in spelling, **cannot be answered and
+  is not answered.** It moves to 298B with its decision table unchanged.
+- The M4 secondary analysis is dropped for the same reason.
+- In their place, each category's paired difference is **M1's rate minus M2's rate**, with the
+  same 1,000 bootstrap resamples at seed 84. It is descriptive: it shows where fine-tuning acts.
+  No mechanism claim is registered against it, and the sentence about sample size still applies:
+  differences much below 15 to 20 points are unlikely to be distinguishable at 50 sources.
+- `summarise` also writes the count of each code per system, which the report's distribution
+  table needs. This adds an output and changes no rule.
+
+**What the dates do and do not show.** The codes, the sample and the seeds were fixed on
+9 November, before any real output existed. This amendment was written after M1 and M2 outputs
+existed and had been scored: M1's copy rate and Devanagari count, and the chrF++_hi and
+code-mixing scores of both systems, were known on this date. The choice of systems is therefore
+not blind to their outputs.
+It is forced by which systems exist, and the seed is the registered one. This amendment was
+committed before any coding sheet was generated.
+
+**Two consequences for blinding and conflict of interest.** With two systems whose styles differ,
+a coder can often guess which system wrote an output, so the sheet is blind in form more than in
+effect. The declared conflict of interest concerned Model 3, which is not in the sample.

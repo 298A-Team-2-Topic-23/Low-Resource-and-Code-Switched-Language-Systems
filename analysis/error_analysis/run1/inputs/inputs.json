@@ -1,0 +1,16 @@
+{
+  "references": "data/sft/hinge/test_references.jsonl",
+  "references_sha256": "ea247c2df9cccdbc75c8c171988589e358689fc82d333b39497d627910b27d80",
+  "sources": 197,
+  "records": 468,
+  "system_files": {
+    "M1": {
+      "path": "results/m1.test.txt",
+      "sha256": "ac5860cc83959ab9aa4190169c0a8d53e105f4f2f46d3f6538de456883dd57bb"
+    },
+    "M2": {
+      "path": "results/ablation_20261202T101212Z/hyps/abl.reference.s13.txt",
+      "sha256": "77b9d54d796a06daea35a80221670344ed15a8cbc02f48bc3c2804b5ed723d9e"
+    }
+  }
+}

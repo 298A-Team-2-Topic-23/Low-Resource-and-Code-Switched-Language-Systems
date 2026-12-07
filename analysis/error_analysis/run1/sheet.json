@@ -1,0 +1,17 @@
+{
+  "seed": 84,
+  "sources": 50,
+  "systems": [
+    "M1",
+    "M2"
+  ],
+  "rows": 100,
+  "overlap_rows": 30,
+  "sources_with_identical_outputs": 0,
+  "src": "analysis/error_analysis/run1/inputs/src.txt",
+  "ref": "analysis/error_analysis/run1/inputs/ref.txt",
+  "system_files": {
+    "M1": "analysis/error_analysis/run1/inputs/M1.txt",
+    "M2": "analysis/error_analysis/run1/inputs/M2.txt"
+  }
+}

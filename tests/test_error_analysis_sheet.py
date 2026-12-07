@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.error_analysis_sheet import (CODES, make_sheet, paired_difference, sample_sources,
-                                          summarise)
+from scripts.error_analysis_sheet import (CODES, align, make_sheet, paired_difference,
+                                          sample_sources, summarise)
 
 
 def write(path, lines):
@@ -109,6 +109,38 @@ class ErrorAnalysisSheetTest(unittest.TestCase):
         self.assertEqual(result["agreement"]["spelling"]["raw_agreement"], 1.0)
         self.assertTrue(json.loads((self.run / "summary.json").read_text()))
 
+    @unittest.skipUnless(importlib.util.find_spec("sacrebleu"), "sentence chrF++ needs sacrebleu")
+    def test_amended_comparison_is_m1_minus_m2(self):
+        # The codebook's amendment of 6 December 2026: two systems, 100 outputs, M1 minus M2.
+        write(self.dir / "m1.txt", ["m1 output नहीं {}".format(i) for i in range(len(
+            (self.dir / "src.txt").read_text(encoding="utf-8").splitlines()))])
+        run = self.dir / "amended"
+        meta = make_sheet(self.dir / "src.txt", self.dir / "ref.txt",
+                          {"M1": self.dir / "m1.txt", "M2": self.dir / "m2.txt"}, run)
+        self.assertEqual((meta["rows"], meta["overlap_rows"]), (100, 30))
+        key = {k["row_id"]: k["system"] for k in read(run / "key.csv")}
+        rows = read(run / "coding_sheet.csv")
+        for row in rows:
+            row["codes"], row["acceptable"] = {"M1": ("SCRIPT, SWITCH_HIGH", "no"),
+                                               "M2": ("OK", "yes")}[key[row["row_id"]]]
+        save(run / "coding_sheet.csv", rows)
+        result = summarise(run)
+        self.assertTrue(result["complete"], result.get("problems"))
+        self.assertEqual(list(result["differences"]), ["M1_minus_M2"])
+        diff = result["differences"]["M1_minus_M2"]
+        self.assertEqual(diff["script"]["difference"], 1.0)
+        self.assertEqual(diff["switching"]["difference"], 1.0)
+        self.assertEqual(diff["spelling"]["difference"], 0.0)
+        self.assertEqual(result["counts"]["M1"]["SWITCH_HIGH"], 50)
+        self.assertEqual(result["counts"]["M1"]["with_a_failure_code"], 50)
+        self.assertEqual(result["counts"]["M2"]["OK"], 50)
+        self.assertEqual(result["counts"]["M2"]["with_a_failure_code"], 0)
+        self.assertEqual((result["counts"]["M1"]["not_acceptable"],
+                          result["counts"]["M2"]["not_acceptable"]), (50, 0))
+        self.assertEqual(result["counts_in_failures"]["M1"]["switching"], 50)
+        self.assertEqual(result["counts_in_failures"]["M2"]["OK"], 0)
+        self.assertEqual(result["agreement"], "overlap sheet not yet coded")
+
     def test_incomplete_or_inconsistent_coding_is_refused(self):
         self.code(lambda system: ("OK", "yes"))
         result = summarise(self.run)
@@ -124,6 +156,43 @@ class ErrorAnalysisSheetTest(unittest.TestCase):
                     / "CODEBOOK.md").read_text(encoding="utf-8")
         for code in CODES:
             self.assertIn("`{}`".format(code), codebook)
+
+
+class AlignTest(unittest.TestCase):
+    def test_per_source_files_become_per_record_and_sample_the_same_sources(self):
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        root = Path(holder.name)
+        records = [{"english": "source sentence number {}".format(i),
+                    "references": ["ref {} a".format(i)] + (["ref {} b".format(i)] if i % 3 == 0
+                                                             else [])} for i in range(60)]
+        write(root / "refs.jsonl", [json.dumps(r) for r in records])
+        write(root / "m1.txt", ["m1 output {}".format(i) for i in range(60)])
+        meta = align(root / "refs.jsonl", {"M1": root / "m1.txt"}, root / "inputs")
+        self.assertEqual((meta["sources"], meta["records"]), (60, 80))
+        src = (root / "inputs" / "src.txt").read_text(encoding="utf-8").splitlines()
+        out = (root / "inputs" / "M1.txt").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(src), 80)
+        self.assertTrue(all(s.rsplit(" ", 1)[1] == o.rsplit(" ", 1)[1] for s, o in zip(src, out)))
+        # The 50 sources drawn do not depend on the layout: the draw is over unique sources.
+        per_source = [r["english"] for r in records]
+        self.assertEqual({src[i] for i in sample_sources(src)},
+                         {per_source[i] for i in sample_sources(per_source)})
+        sheet_meta = make_sheet(root / "inputs" / "src.txt", root / "inputs" / "ref.txt",
+                                {"M1": root / "inputs" / "M1.txt"}, root / "run")
+        doubled = [r for r in read(root / "run" / "coding_sheet.csv")
+                   if r["english_source"].endswith(" 0")]
+        self.assertTrue(all(r["references"] == "ref 0 a || ref 0 b" for r in doubled))
+        self.assertEqual(sheet_meta["rows"], 50)
+
+    def test_a_file_of_the_wrong_length_is_refused(self):
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        root = Path(holder.name)
+        write(root / "refs.jsonl", [json.dumps({"english": "a", "references": ["x"]})])
+        write(root / "m1.txt", ["one", "two"])
+        with self.assertRaises(SystemExit):
+            align(root / "refs.jsonl", {"M1": root / "m1.txt"}, root / "inputs")
 
 
 class PairedDifferenceTest(unittest.TestCase):

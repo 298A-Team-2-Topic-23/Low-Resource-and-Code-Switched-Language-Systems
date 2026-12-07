@@ -1,0 +1,143 @@
+{
+  "complete": true,
+  "rates": {
+    "M2": {
+      "spelling": 0.04,
+      "switching": 0.28,
+      "script": 0.0,
+      "adequacy": 0.56,
+      "fluency": 0.52,
+      "acceptable": 0.16
+    },
+    "M1": {
+      "spelling": 0.08,
+      "switching": 0.52,
+      "script": 0.06,
+      "adequacy": 0.34,
+      "fluency": 0.56,
+      "acceptable": 0.04
+    }
+  },
+  "counts": {
+    "M2": {
+      "SPELLING_VARIANT": 1,
+      "SPELLING_ERROR": 1,
+      "SWITCH_LOW": 8,
+      "SWITCH_HIGH": 5,
+      "SWITCH_BOUNDARY": 7,
+      "SCRIPT": 0,
+      "ADEQUACY": 28,
+      "FLUENCY": 26,
+      "OK": 6,
+      "outputs": 50,
+      "not_acceptable": 42,
+      "with_a_failure_code": 44
+    },
+    "M1": {
+      "SPELLING_VARIANT": 1,
+      "SPELLING_ERROR": 3,
+      "SWITCH_LOW": 0,
+      "SWITCH_HIGH": 24,
+      "SWITCH_BOUNDARY": 3,
+      "SCRIPT": 3,
+      "ADEQUACY": 17,
+      "FLUENCY": 28,
+      "OK": 2,
+      "outputs": 50,
+      "not_acceptable": 48,
+      "with_a_failure_code": 48
+    }
+  },
+  "counts_in_failures": {
+    "M2": {
+      "SPELLING_VARIANT": 1,
+      "SPELLING_ERROR": 1,
+      "SWITCH_LOW": 8,
+      "SWITCH_HIGH": 5,
+      "SWITCH_BOUNDARY": 7,
+      "SCRIPT": 0,
+      "ADEQUACY": 28,
+      "FLUENCY": 24,
+      "OK": 0,
+      "spelling": 2,
+      "switching": 14,
+      "script": 0,
+      "adequacy": 28,
+      "fluency": 24
+    },
+    "M1": {
+      "SPELLING_VARIANT": 1,
+      "SPELLING_ERROR": 3,
+      "SWITCH_LOW": 0,
+      "SWITCH_HIGH": 24,
+      "SWITCH_BOUNDARY": 3,
+      "SCRIPT": 3,
+      "ADEQUACY": 17,
+      "FLUENCY": 28,
+      "OK": 0,
+      "spelling": 4,
+      "switching": 26,
+      "script": 3,
+      "adequacy": 17,
+      "fluency": 28
+    }
+  },
+  "differences": {
+    "M1_minus_M2": {
+      "spelling": {
+        "difference": 0.04,
+        "ci95": [
+          -0.06,
+          0.14
+        ]
+      },
+      "switching": {
+        "difference": 0.24,
+        "ci95": [
+          0.04,
+          0.44
+        ]
+      },
+      "script": {
+        "difference": 0.06,
+        "ci95": [
+          0.0,
+          0.14
+        ]
+      },
+      "adequacy": {
+        "difference": -0.22,
+        "ci95": [
+          -0.38,
+          -0.04
+        ]
+      },
+      "fluency": {
+        "difference": 0.04,
+        "ci95": [
+          -0.14,
+          0.24
+        ]
+      }
+    }
+  },
+  "reference_artifacts": {
+    "M2": 1,
+    "M1": 2
+  },
+  "automatic": {
+    "M2": {
+      "canonical_spelling_rate": 0.9394,
+      "outputs_with_devanagari": 0,
+      "mean_cmi": 26.35,
+      "mean_spf": 0.3055
+    },
+    "M1": {
+      "canonical_spelling_rate": 0.8816,
+      "outputs_with_devanagari": 3,
+      "mean_cmi": 15.53,
+      "mean_spf": 0.2243
+    }
+  },
+  "agreement": "overlap sheet not yet coded"
+}
