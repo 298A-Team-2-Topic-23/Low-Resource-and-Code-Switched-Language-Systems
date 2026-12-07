@@ -1,5 +1,11 @@
 # 298A close-out: hand-off to 298B
 
+> **5 December 2026 update.** The report-facing plan and retraining design now live in
+> [`docs/report/section_8.md`](report/section_8.md) (298-100), against `main` at `fa68295`.
+> The re-audit is [`docs/report/section_7.md`](report/section_7.md) and
+> [`reports/audit/reproducibility_2026-12-05.md`](../reports/audit/reproducibility_2026-12-05.md)
+> (298-99). This file is kept as the dated 9 November snapshot.
+
 Linear **298-86**, second half. Written by Shevkar, Yash, 9 November 2026, against `main` at
 `fbd1f65`. **Update this in the last week before 5 December.** The state below will move, and
 the reproducibility audit (`reports/audit/reproducibility_2026-11-09.md`) has to be re-run on the
