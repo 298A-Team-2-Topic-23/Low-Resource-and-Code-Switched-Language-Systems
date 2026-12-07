@@ -1,0 +1,203 @@
+{
+  "run_id": "20261207T053559Z_hf",
+  "mode": "hf",
+  "seed": 42,
+  "started": "20261207T053559Z",
+  "demo_leak_injected": 0,
+  "git_commit": "fa68295",
+  "passed": true,
+  "failed_stage": null,
+  "total_seconds": 7.76,
+  "stages": [
+    {
+      "stage": "extract",
+      "purpose": "Fetch HinGE at its pinned revision and verify its SHA-256",
+      "status": "passed",
+      "seconds": 0.13,
+      "detail": "",
+      "outputs": [
+        {
+          "path": "data/raw/hinge/HinGE.csv",
+          "bytes": 1591630,
+          "sha256": "dcfaf37ca9d7528e27da7be6b0cfffafb8bbe7825fe4da45077b96236cd9c9c3"
+        },
+        {
+          "path": "data/raw/hinge.csv",
+          "bytes": 1591630,
+          "sha256": "dcfaf37ca9d7528e27da7be6b0cfffafb8bbe7825fe4da45077b96236cd9c9c3"
+        }
+      ],
+      "log": "out/pipeline/20261207T053559Z_hf/logs/01_extract.log"
+    },
+    {
+      "stage": "validate",
+      "purpose": "Check the raw corpus for misaligned rows before building on it",
+      "status": "passed",
+      "seconds": 0.1,
+      "detail": "",
+      "outputs": [
+        {
+          "path": "out/pipeline/20261207T053559Z_hf/reports/raw_validation.json",
+          "bytes": 1064,
+          "sha256": "59383352b6fd473b7cb0aa7891e6374456e9a110de442a5cf765e2901a7a497f"
+        }
+      ],
+      "log": "out/pipeline/20261207T053559Z_hf/logs/02_validate.log"
+    },
+    {
+      "stage": "transform",
+      "purpose": "Ingest, clean with six filters, split under the leakage gate, statistics",
+      "status": "passed",
+      "seconds": 6.83,
+      "detail": "",
+      "outputs": [
+        {
+          "path": "out/pipeline/20261207T053559Z_hf/reports/data_statistics.json",
+          "bytes": 10771,
+          "sha256": "2958090ef06e694147f2b0a91a99469d1bab6889d28047d88a459de5daf7064e"
+        },
+        {
+          "path": "out/pipeline/20261207T053559Z_hf/manifests/hinge_split_manifest.json",
+          "bytes": 132557,
+          "sha256": "d1a5bfc6b5b22e63653af76c21b9f62349b42497e8e419ef490fb65fc6179581"
+        },
+        {
+          "path": "data/processed/hinge/train.tsv",
+          "bytes": 1879331,
+          "sha256": "82c045f21bb5d55e5801d606448f5186ec10eaba806f214755cbc317dbc1eed5"
+        },
+        {
+          "path": "data/processed/hinge/dev.tsv",
+          "bytes": 239049,
+          "sha256": "db0b17cca1443108180060ed5d669aef64a8e484b62f45d6173f4921cea3c68a"
+        },
+        {
+          "path": "data/processed/hinge/test.tsv",
+          "bytes": 218215,
+          "sha256": "6ac5d302fe34dd66e99a190f707ca7af7818b36cc64e2162666548f9a0c14478"
+        }
+      ],
+      "log": "out/pipeline/20261207T053559Z_hf/logs/03_transform.log"
+    },
+    {
+      "stage": "verify",
+      "purpose": "Prove the splits are byte-identical to the committed manifest",
+      "status": "passed",
+      "seconds": 0.0,
+      "detail": "",
+      "outputs": [],
+      "log": "out/pipeline/20261207T053559Z_hf/logs/04_verify.log"
+    },
+    {
+      "stage": "prepare",
+      "purpose": "Build supervision and multi-reference evaluation files",
+      "status": "passed",
+      "seconds": 0.07,
+      "detail": "",
+      "outputs": [
+        {
+          "path": "out/pipeline/20261207T053559Z_hf/sft/test_references.jsonl",
+          "bytes": 63254,
+          "sha256": "ea247c2df9cccdbc75c8c171988589e358689fc82d333b39497d627910b27d80"
+        },
+        {
+          "path": "out/pipeline/20261207T053559Z_hf/sft/manifest.json",
+          "bytes": 1346,
+          "sha256": "0f3ffe857f490b41b9b0cb066aec6430e298dc5b057da5f321d7ac01362abd80"
+        }
+      ],
+      "log": "out/pipeline/20261207T053559Z_hf/logs/05_prepare.log"
+    },
+    {
+      "stage": "load",
+      "purpose": "Load every stage into the SQLite warehouse",
+      "status": "passed",
+      "seconds": 0.56,
+      "detail": "",
+      "outputs": [
+        {
+          "path": "out/pipeline/20261207T053559Z_hf/warehouse.sqlite",
+          "bytes": 12210176,
+          "sha256": "d77cf4b48b3e7f9f172567d43b4ae3bca76ead03121bc42b0436ae46572553bd"
+        }
+      ],
+      "log": "out/pipeline/20261207T053559Z_hf/logs/06_load.log"
+    },
+    {
+      "stage": "query",
+      "purpose": "Run the warehouse demonstration queries",
+      "status": "passed",
+      "seconds": 0.04,
+      "detail": "",
+      "outputs": [],
+      "log": "out/pipeline/20261207T053559Z_hf/logs/07_query.log"
+    },
+    {
+      "stage": "monitor",
+      "purpose": "Compare with the last committed run and flag drift",
+      "status": "passed",
+      "seconds": 0.03,
+      "detail": "",
+      "outputs": [
+        {
+          "path": "out/pipeline/20261207T053559Z_hf/pipeline_monitor.json",
+          "bytes": 956,
+          "sha256": "cb292d63bf4669401c6612e78ea648df65d56ceef3b37fbae6293c0d457b32c7"
+        }
+      ],
+      "log": "out/pipeline/20261207T053559Z_hf/logs/08_monitor.log"
+    }
+  ],
+  "summary": {
+    "records_ingested": 4799,
+    "records_removed": 125,
+    "records_kept": 4674,
+    "filters": [
+      [
+        "missing_field",
+        0
+      ],
+      [
+        "not_romanized",
+        25
+      ],
+      [
+        "untranslated",
+        0
+      ],
+      [
+        "length_bounds",
+        87
+      ],
+      [
+        "length_ratio",
+        11
+      ],
+      [
+        "exact_duplicate",
+        2
+      ]
+    ],
+    "splits": {
+      "train": 3738,
+      "dev": 468,
+      "test": 468
+    },
+    "leakage_gate_passed": true,
+    "cmi_mean": 25.3438,
+    "tagger_coverage": 0.6816,
+    "warehouse_tables": {
+      "attrition": 6,
+      "code_mixing_summary": 1,
+      "pipeline_runs": 1,
+      "prepared_records": 4674,
+      "preprocessed_records": 4674,
+      "raw_records": 4799,
+      "references_per_source": 8,
+      "transformed_records": 4674
+    },
+    "monitor_alerts": [
+      "no drift above threshold"
+    ]
+  }
+}

@@ -1,7 +1,23 @@
 # Notebooks
 
-Three notebooks, with different jobs. Only the first is meant to be *read*; the other two are
-meant to be *run* on a GPU.
+Several notebooks, with different jobs. The first two are meant to be *read*, and are committed
+with outputs; the others are meant to be *run* on a GPU.
+
+## `data_pipeline.ipynb` — the whole pipeline, source to warehouse
+
+Runs `scripts/pipeline.py` (the same code as `make pipeline`) on the real HinGE corpus, then
+walks through each of its eight stages: extract, validate, transform, verify, prepare, load,
+query, monitor. It shows the attrition table, the splits and leakage gate, the figures, the
+warehouse queried with SQL, and the drift check. The last section plants a leak to show the gate
+stopping the pipeline. Committed with outputs, so it reads on GitHub without being run.
+
+```bash
+pip install jupyter pandas matplotlib
+jupyter notebook notebooks/data_pipeline.ipynb      # then Run -> Run All Cells (~20 s)
+```
+
+It needs internet access to fetch HinGE; set `MODE = "synthetic"` in section 2 to run offline.
+See `docs/pipeline.md` for the stages and a presentation script.
 
 ## `tm1_data_pipeline_demo.ipynb` — the walkthrough notebook (298-44)
 
