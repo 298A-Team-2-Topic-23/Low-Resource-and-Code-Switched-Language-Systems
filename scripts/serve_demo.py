@@ -117,12 +117,19 @@ def score_one(hinglish, english, markers):
     lexicon, and as English only if it appears in the source. A Hindi word in
     neither is tagged `other` and does not enter CMI at all.
 
-    So `I was waiting for the bus but it never aaya.` scores CMI 0.0, because
-    `aaya` is not in the lexicon. That is a true statement about the measurement
-    and a false one about the sentence. Live, in front of an audience choosing
-    arbitrary inputs, this will happen; the page shows coverage so the gap is
-    visible rather than silently wrong. It is also the reason
-    `reports/m1_m2_comparison.md` reports tagger coverage beside every CMI.
+    This example was corrected on 7 December 2026 (298-97). It previously claimed
+    that `I was waiting for the bus but it never aaya.` scores CMI 0.0 because
+    `aaya` is not in the lexicon. Measured, `aaya` IS one of the 323 markers, it
+    is tagged lang2, and the sentence scores CMI 11.11. The gap is real but that
+    sentence had stopped being an example of it.
+
+    A measured one, from the same run: `Install the standard and TSC pumps.`
+    drives M1 to emit Devanagari and coverage collapses to 0.04 with 22 tokens
+    unresolved, so spf() returns None and CMI is reported on almost nothing.
+    Live, in front of an audience choosing arbitrary inputs, this will happen;
+    the page shows coverage so the gap is visible rather than silently wrong.
+    It is also the reason `reports/m1_m2_comparison.md` reports tagger coverage
+    beside every CMI.
     """
     from lrcs.analysis.codemixing import LANG_TAGS, cmi, spf
     from lrcs.data.clean import tag_tokens

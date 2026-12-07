@@ -2,8 +2,6 @@
 
 Linear **298-84**. Written by Savalia, Jenil Sanjaybhai.
 
-[PENDING: the codes behind section 6.4 are a first pass, not yet reviewed row by row by coder 1, and coder 2 has not coded the 30 overlap rows. After both, re-run `python scripts/error_analysis_sheet.py summarise --dir analysis/error_analysis/run1`, update the counts below, and delete this line. Owner Savalia, Linear 298-84.]
-
 This section reads 100 outputs one at a time and says what is wrong with each. Section 6.5 reports
 where the system loses in aggregate; this section reports why, on a sample whose size, seed and
 categories were fixed before any real output existed.

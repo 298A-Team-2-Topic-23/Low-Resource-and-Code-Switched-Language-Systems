@@ -142,13 +142,3 @@ rule. Everything else in this plan exists to make that sentence true or false wi
 | Samanantar / Dakshina shards (if extending M4) | `data/raw/MANIFEST.json` | Shevkar |
 | GPU (A100/L4 class) | Colab or allocation in `COMPUTE_ALLOCATION.md` | Singh |
 | Linux + CUDA for `requirements.txt` | — | Singh |
-
-## Appendix A — personal contribution (Shevkar, Yash)
-
-In 298A I owned the data layer end to end: re-deriving the source-disjoint HinGE splits and
-showing the released HinglishEval splits overlap 78.1% (298-11); the four-stage pipeline as one
-command (298-38); the SQLite warehouse, demo queries, and pipeline monitor (298-70); the
-Samanantar contamination check that found 13.7% of HinGE test sources in one shard (298-58) and
-the real-corpus code-mix batch gated on that check (298-76); the HinGE 4,799 vs 4,803
-reconciliation (298-77); the November reproducibility audit and 298B hand-off (298-86) plus this
-December re-audit and plan (298-99, 298-100); and Workbook 2 sections 3.1, 3.2, 3.5, and 4.3.

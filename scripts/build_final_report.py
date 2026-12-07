@@ -126,7 +126,9 @@ NOT_ASSEMBLED = {
          "self_assessment.md",
          # rubric line 4.5 of Workbook 2 -- the live pipeline demo, not Template 4.5
          "section_4_5_pipeline_demo.md"},
-    RP: {"ASSEMBLY.md"},          # the working note on how to run this script
+    # ASSEMBLY.md is the working note on how to run this script; the Template 9 deck
+    # (298-98) is a presentation source, not a report section.
+    RP: {"ASSEMBLY.md", "presentation_template9.md"},
 }
 
 AUTHOR_LINE = re.compile(r"(Written by|Author:|Authors:)")
