@@ -138,10 +138,13 @@ consumer is not M2 but the seven-arm ablation of 2 December, **11.613 GPU-hours*
 NVIDIA L4.
 
 **One budget finding this section should not hide.** The same command reports a forward
-projection of **169.44 GPU-hours against the 165-hour cap** — over by 4.44 — because the
-ablation's hours were spent outside any 298-72 arm allocation. The projection is a live
-over-cap condition, not a rounding artefact, and it belongs in section 8's 298B plan with the
-ablation's cost folded into an arm.
+projection of **169.44 GPU-hours against the 165-hour cap**, which looks like a 4.44-hour
+overrun. It should not be quoted that way: the projection adds the 15.441 spent to the full 154
+of 298-72 allocation, and that allocation still reserves 2 hours for M1 and 25 for M2 — work
+finished in November — because **every run is booked as `pre-contract`, "spent; not an arm",
+and the M1 and M2 arm rows both read 0.000 spent.** The hours are counted twice. What is solid
+is the spend itself, 15.441 of 165, and that the ablation's 11.613 of it was never in the
+298-72 plan. §6.5.5 treats the attribution defect as the finding and §8 carries the fix.
 
 **A precision note worth keeping.** An early T4 run of 22 October recorded `bf16`. A T4 is
 Turing and has no bf16 silicon; `torch.cuda.is_bf16_supported()` counts emulated support by
@@ -152,7 +155,15 @@ Turing. A later T4 row that still reads `bf16` means that fix has regressed.
 ## 4.5.6 Results
 
 Three seeds, 197 HinGE test sources, 468 references, multi-reference scoring.
-From `results/results.jsonl`.
+From `results/results.jsonl`, **rows 9–11** — the systems named `M1 0shot
+Qwen/Qwen2.5-7B-Instruct`, `M1 5shot Qwen/Qwen2.5-7B-Instruct` and `M2 QLoRA NF4
+Qwen/Qwen2.5-7B-Instruct`, each with `n_seeds: 3` and `n_lines: 197`.
+
+That file also holds six **smoke** rows, and they are labelled as such in the `system` field
+(`[SMOKE, NOT REPORTABLE]` / `SMOKE, NOT REPORTABLE`: 48 synthetic lines on a Qwen2.5-0.5B
+stand-in, kept as evidence that §4.4's metrics were committed before any real result existed).
+They are not quoted anywhere in this report. §7's audit flags the mixture; read the `system`
+field before quoting any row.
 
 | Metric | M1 0-shot (3 seeds) | M1 5-shot (3 seeds) | **M2 QLoRA NF4 (3 seeds)** |
 |---|---:|---:|---:|

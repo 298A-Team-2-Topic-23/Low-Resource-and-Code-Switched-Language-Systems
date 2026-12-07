@@ -396,11 +396,16 @@ python analysis/tokenizer_fertility.py --selftest
 ```
 
 **Run the pipeline offline** on synthetic data, in about 2 seconds. Every output says
-`synthetic`:
+`synthetic`, and everything it writes goes under `out/pipeline/<run id>/`:
 
 ```bash
-python scripts/run_pipeline.py --synthetic --n-synthetic 1200 --seed 42
+make pipeline-offline
 ```
+
+Use the `make` target, not a bare `scripts/run_pipeline.py --synthetic`. The bare command
+writes into `reports/`, which **replaces the committed real-HinGE statistics and figures 1–4
+with synthetic values** — the reproducibility audits of 9 November and 5 December both caught
+it. `make pipeline-offline` and `make demo-298-70` leave committed artifacts untouched.
 
 **Run it on the real corpus.** Nothing to download by hand: `fetch_data.py` pulls HinGE at a
 pinned revision and checks it against a recorded SHA-256. It is CC-BY-4.0, published by the
@@ -418,9 +423,17 @@ This reproduces the committed splits **byte for byte** — compare the hashes it
 and every number measured on those splits is unverified. The nightly
 [pipeline workflow](.github/workflows/pipeline.yml) makes that same check and fails on it.
 
+All eight stages in one command, writing to `out/pipeline/<run id>/` with a `report.md` that
+carries every output's SHA-256:
+
+```bash
+make pipeline
+```
+
 Or walk through it stage by stage in
-[`notebooks/tm1_data_pipeline_demo.ipynb`](notebooks/tm1_data_pipeline_demo.ipynb), which is
-committed with the outputs of the real-corpus run.
+[`notebooks/data_pipeline.ipynb`](notebooks/data_pipeline.ipynb), committed with the outputs of
+a real-corpus run. Section 5 of that notebook plants three leaked sentences and shows the
+leakage gate halting the pipeline at `transform` with every later stage skipped.
 
 **Try the model.** A local prototype that puts the untrained base model and the fine-tuned
 adapter side by side on any sentence you type, each scored for code-mixing as you go:
