@@ -13,16 +13,29 @@ STATS ?= reports/data_statistics.json
 DEMO_OUT ?= out/demo
 DEMO_STATS = $(DEMO_OUT)/reports/data_statistics.json
 
-.PHONY: pipeline-synthetic warehouse warehouse-demo monitor demo-298-70 test-warehouse help
+.PHONY: pipeline pipeline-offline pipeline-leak-demo pipeline-synthetic warehouse warehouse-demo monitor demo-298-70 test-warehouse help
 
 help:
 	@echo "Targets:"
+	@echo "  pipeline            the whole pipeline, source to warehouse, on real HinGE (8 stages)"
+	@echo "  pipeline-offline    the same chain on a synthetic corpus, no network"
+	@echo "  pipeline-leak-demo  plant a leak and watch the gate stop the pipeline"
 	@echo "  pipeline-synthetic  run the four-stage pipeline offline"
 	@echo "  warehouse           load pipeline outputs into SQLite"
 	@echo "  warehouse-demo      print the six demo SQL queries"
 	@echo "  monitor             write reports/pipeline_monitor.json"
 	@echo "  demo-298-70         pipeline -> load -> queries -> monitor"
 	@echo "  test-warehouse      pytest for the warehouse package"
+
+# scripts/pipeline.py: one command, every stage, one report (out/pipeline/<run id>/report.md).
+pipeline:
+	$(PYTHON) scripts/pipeline.py --seed $(SEED)
+
+pipeline-offline:
+	$(PYTHON) scripts/pipeline.py --synthetic --n-synthetic $(N_SYNTHETIC) --seed $(SEED)
+
+pipeline-leak-demo:
+	-$(PYTHON) scripts/pipeline.py --inject-leak 3 --seed $(SEED)
 
 pipeline-synthetic:
 	$(PYTHON) scripts/run_pipeline.py --synthetic --n-synthetic $(N_SYNTHETIC) --seed $(SEED) \
