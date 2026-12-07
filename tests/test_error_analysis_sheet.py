@@ -109,6 +109,34 @@ class ErrorAnalysisSheetTest(unittest.TestCase):
         self.assertEqual(result["agreement"]["spelling"]["raw_agreement"], 1.0)
         self.assertTrue(json.loads((self.run / "summary.json").read_text()))
 
+    @unittest.skipUnless(importlib.util.find_spec("sacrebleu"), "sentence chrF++ needs sacrebleu")
+    def test_amended_comparison_is_m1_minus_m2(self):
+        # The codebook's amendment of 6 December 2026: two systems, 100 outputs, M1 minus M2.
+        write(self.dir / "m1.txt", ["m1 output नहीं {}".format(i) for i in range(len(
+            (self.dir / "src.txt").read_text(encoding="utf-8").splitlines()))])
+        run = self.dir / "amended"
+        meta = make_sheet(self.dir / "src.txt", self.dir / "ref.txt",
+                          {"M1": self.dir / "m1.txt", "M2": self.dir / "m2.txt"}, run)
+        self.assertEqual((meta["rows"], meta["overlap_rows"]), (100, 30))
+        key = {k["row_id"]: k["system"] for k in read(run / "key.csv")}
+        rows = read(run / "coding_sheet.csv")
+        for row in rows:
+            row["codes"], row["acceptable"] = {"M1": ("SCRIPT, SWITCH_HIGH", "no"),
+                                               "M2": ("OK", "yes")}[key[row["row_id"]]]
+        save(run / "coding_sheet.csv", rows)
+        result = summarise(run)
+        self.assertTrue(result["complete"], result.get("problems"))
+        self.assertEqual(list(result["differences"]), ["M1_minus_M2"])
+        diff = result["differences"]["M1_minus_M2"]
+        self.assertEqual(diff["script"]["difference"], 1.0)
+        self.assertEqual(diff["switching"]["difference"], 1.0)
+        self.assertEqual(diff["spelling"]["difference"], 0.0)
+        self.assertEqual(result["counts"]["M1"]["SWITCH_HIGH"], 50)
+        self.assertEqual(result["counts"]["M1"]["with_a_failure_code"], 50)
+        self.assertEqual(result["counts"]["M2"]["OK"], 50)
+        self.assertEqual(result["counts"]["M2"]["with_a_failure_code"], 0)
+        self.assertEqual(result["agreement"], "overlap sheet not yet coded")
+
     def test_incomplete_or_inconsistent_coding_is_refused(self):
         self.code(lambda system: ("OK", "yes"))
         result = summarise(self.run)

@@ -13,6 +13,9 @@ nothing else, so a choice made after seeing outputs has nowhere to hide.
               M2-minus-M4 differences with bootstrap intervals, reference artifacts, coding
               agreement, and the automatic indicators
 
+The codebook's amendment of 6 December 2026 compares M1 with M2, because M3 and M4 were never
+trained. summarise therefore also reports M1-minus-M2, and the count of each code per system.
+
 Usage
 -----
   python scripts/error_analysis_sheet.py sheet \\
@@ -58,6 +61,9 @@ CATEGORIES = OrderedDict([
     ("adequacy", ("ADEQUACY",)),
     ("fluency", ("FLUENCY",)),
 ])
+# Paired differences, first minus second. The first two are the registered comparisons. The third
+# is the amendment of 6 December 2026, for the two systems that exist.
+COMPARISONS = (("M2", "M3"), ("M2", "M4"), ("M1", "M2"))
 SHEET_COLUMNS = ("row_id", "english_source", "references", "output", "codes", "acceptable",
                  "notes")
 REF_SEPARATOR = " || "
@@ -227,10 +233,14 @@ def summarise(run_dir):
         by_system[k["system"]][int(k["line"])] = row
     lines = sorted(next(iter(by_system.values())))
 
-    result = {"complete": True, "rates": {}, "differences": {}, "reference_artifacts": {},
-              "automatic": {}, "agreement": {}}
+    result = {"complete": True, "rates": {}, "counts": {}, "differences": {},
+              "reference_artifacts": {}, "automatic": {}, "agreement": {}}
     for s in systems:
         rows = [by_system[s][line] for line in lines]
+        result["counts"][s] = dict(
+            {code: sum(code in coded[r["row_id"]][0] for r in rows) for code in CODES},
+            outputs=len(rows),
+            with_a_failure_code=sum("OK" not in coded[r["row_id"]][0] for r in rows))
         result["rates"][s] = {cat: round(sum(has(coded[r["row_id"]][0], cat) for r in rows)
                                          / len(rows), 4) for cat in CATEGORIES}
         result["rates"][s]["acceptable"] = round(
@@ -253,10 +263,11 @@ def summarise(run_dir):
     def vector(system, category):
         return [int(has(coded[by_system[system][line]["row_id"]][0], category)) for line in lines]
 
-    for other in ("M3", "M4"):
-        if "M2" in by_system and other in by_system:
-            result["differences"]["M2_minus_" + other] = {
-                cat: paired_difference(vector("M2", cat), vector(other, cat)) for cat in CATEGORIES}
+    for first, second in COMPARISONS:
+        if first in by_system and second in by_system:
+            result["differences"]["{}_minus_{}".format(first, second)] = {
+                cat: paired_difference(vector(first, cat), vector(second, cat))
+                for cat in CATEGORIES}
 
     overlap_path = run / "coding_sheet_overlap.csv"
     second = read_csv(overlap_path) if overlap_path.exists() else []
