@@ -1,7 +1,5 @@
-Linear **298-94**. **Authors:** drafted by Waghmare, Sarvesh on 7 December 2026 from the Linear
-and Git record, for **Singh, Prakhar Kumar** to confirm, amend or replace before submission. The
-work described below is Singh's; the wording is not yet his. To adopt it, replace this paragraph
-with `Linear **298-94**. Written by Singh, Prakhar Kumar.`
+Linear **298-94**. Written by Singh, Prakhar Kumar, from a first draft by Waghmare, Sarvesh
+compiled from the Linear and Git record; confirmed and amended by Singh on 7 December 2026.
 
 I built the scaffolding the rest of the team worked inside. Before any modelling started I
 created the shared GitHub repository and configured the Linear workspace — admins, cycles,
@@ -29,16 +27,20 @@ before it could reach a graded artifact. The one I would raise myself is **298-4
 Progress Report 1 claimed work that was not done, I reset the falsely-Done issues to their true
 state before Progress Report 2, which is the discipline this project has needed repeatedly since.
 
-**What I did not finish.** **298-56** is marked Done but the prototype is not cloud-deployed:
+**What I did not finish.** **298-56** was marked Done, but the prototype is not cloud-deployed:
 `scripts/serve_demo.py` serves `http://127.0.0.1:8000` on the presenting laptop and prints that
 298-56 remains open on startup. Section 5.2 of this report states that position rather than
-implying a deployment. **298-60**, branch protection and the review rotation, is also mine and
-was still open at submission. Both are recorded in section 7 and move to 298B.
+implying a deployment, and I have reopened the issue for 298B. **298-60**, branch protection
+and the review rotation, closed late: it was due 12 November and much of the term's work merged without
+review, including commits straight to `main`. The review rotation and Definition of Done are in
+`CONTRIBUTING.md` (written by Waghmare under the same issue), and I enabled branch protection on
+`main` on 7 December, after the final report merge, so every later change needs a reviewed pull
+request.
 
 | | |
 |---|---|
-| Linear issues closed | 298-26, 298-27, 298-28, 298-37, 298-40, 298-45, 298-48, 298-67, 298-72, 298-73, 298-85 |
-| Linear issues open at submission | 298-56 (local only, not cloud-deployed), 298-60, 298-10, 298-51, 298-97 |
+| Linear issues closed | 298-26, 298-27, 298-28, 298-37, 298-40, 298-45, 298-48, 298-60, 298-67, 298-72, 298-73, 298-85, 298-97 |
+| Linear issues open at submission | 298-56 (reopened, local only, moved to 298B), 298-10, 298-51 |
 | Labels worked | infra, writing |
 | Key PRs | [#3](https://github.com/298A-Team-2-Topic-23/Low-Resource-and-Code-Switched-Language-Systems/pull/3), [#17](https://github.com/298A-Team-2-Topic-23/Low-Resource-and-Code-Switched-Language-Systems/pull/17), [#20](https://github.com/298A-Team-2-Topic-23/Low-Resource-and-Code-Switched-Language-Systems/pull/20) |
 | GPU-hours I spent | 0 — the budget, the run contract and the rehearsals are all CPU work |
