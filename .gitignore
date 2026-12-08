@@ -60,3 +60,4 @@ models/adapters/
 # is a draft somebody can submit by mistake. Commit the submission copy deliberately, with
 # `git add -f`, once `--final` writes it with 0 open items. [298-89]
 reports/final/*.docx
+build/

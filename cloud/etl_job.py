@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-The automated ETL job that runs in Google Cloud.
+The automated ETL job that runs in the cloud: Google Cloud (Cloud Run, below) or
+AWS (Lambda, through cloud/aws_lambda.py, publishing to S3 for Athena).
 
 Cloud Scheduler starts this as a Cloud Run job every night. It runs the whole
 data pipeline (scripts/pipeline.py: extract, validate, transform with the leakage
@@ -159,13 +160,42 @@ class GcpSink:
         job.result()
 
 
+class S3Sink:
+    """Amazon S3, laid out for Athena. Files go under the bucket as for Cloud Storage.
+    Each table is a folder of newline-delimited JSON under warehouse/<table>/, which
+    an Athena external table reads (deploy/aws/athena.py writes the DDL from the
+    schema files saved under warehouse/_schemas/). A replaced table is one object,
+    overwritten; an appended table gets one object per run. Credentials come from
+    the Lambda function's execution role."""
+
+    def __init__(self, bucket, client=None):
+        import boto3
+        self.s3 = client or boto3.client("s3")
+        self.bucket = bucket
+        self.name = "s3://{}".format(bucket)
+
+    def upload(self, src, dest):
+        self.s3.upload_file(str(src), self.bucket, dest)
+
+    def load(self, table, schema, rows, append):
+        body = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows).encode("utf-8")
+        key = "warehouse/{}/{}.json".format(table, rows[0]["run_id"] if append and rows else "data")
+        self.s3.put_object(Bucket=self.bucket, Key=key, Body=body,
+                           ContentType="application/x-ndjson")
+        self.s3.put_object(Bucket=self.bucket, Key="warehouse/_schemas/{}.json".format(table),
+                           Body=json.dumps([{"name": n, "type": t} for n, t in schema]).encode(),
+                           ContentType="application/json")
+
+
 def make_sink(spec):
     if spec and spec.startswith("local:"):
         return LocalSink(spec[len("local:"):])
+    if os.environ.get("S3_BUCKET"):                      # AWS Lambda (deploy/aws/deploy.sh)
+        return S3Sink(os.environ["S3_BUCKET"])
     bucket, dataset = os.environ.get("BUCKET"), os.environ.get("BQ_DATASET", "lrcs")
     if not bucket:
-        sys.exit("BUCKET is not set. In Cloud Run deploy/gcp/deploy.sh sets it; "
-                 "locally, use --sink local:DIR")
+        sys.exit("BUCKET is not set. In Cloud Run deploy/gcp/deploy.sh sets it, and in AWS "
+                 "Lambda deploy/aws/deploy.sh sets S3_BUCKET; locally, use --sink local:DIR")
     return GcpSink(bucket, dataset)
 
 
@@ -193,12 +223,12 @@ def publish(report, run_dir, sink, started, finished, log=print):
         for table, (schema, rows) in sqlite_tables(run_dir / "warehouse.sqlite").items():
             sink.load(table, schema, rows, append=False)
             loaded[table] = len(rows)
-        log("bigquery  {} tables replaced: {}".format(
+        log("warehouse {} tables replaced: {}".format(
             len(loaded), ", ".join("{} ({:,})".format(t, n) for t, n in loaded.items())))
     else:
-        log("bigquery  run failed at {}: stage tables keep the last good run".format(
+        log("warehouse run failed at {}: stage tables keep the last good run".format(
             report["failed_stage"]))
-    log("bigquery  etl_runs +1, etl_stage_runs +{}".format(len(stages)))
+    log("warehouse etl_runs +1, etl_stage_runs +{}".format(len(stages)))
     return {"files": len(files), "tables": loaded}
 
 

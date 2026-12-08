@@ -13,7 +13,7 @@ STATS ?= reports/data_statistics.json
 DEMO_OUT ?= out/demo
 DEMO_STATS = $(DEMO_OUT)/reports/data_statistics.json
 
-.PHONY: cloud-check cloud-deploy pipeline pipeline-offline pipeline-leak-demo pipeline-synthetic warehouse warehouse-demo monitor demo-298-70 test-warehouse help
+.PHONY: cloud-check cloud-deploy cloud-deploy-aws pipeline pipeline-offline pipeline-leak-demo pipeline-synthetic warehouse warehouse-demo monitor demo-298-70 test-warehouse help
 
 help:
 	@echo "Targets:"
@@ -22,6 +22,7 @@ help:
 	@echo "  pipeline-leak-demo  plant a leak and watch the gate stop the pipeline"
 	@echo "  cloud-check         run the Google Cloud ETL job locally; writes what it would publish"
 	@echo "  cloud-deploy        deploy it to Google Cloud (Cloud Shell): make cloud-deploy PROJECT=id"
+	@echo "  cloud-deploy-aws    deploy it to AWS (CloudShell): make cloud-deploy-aws"
 	@echo "  pipeline-synthetic  run the four-stage pipeline offline"
 	@echo "  warehouse           load pipeline outputs into SQLite"
 	@echo "  warehouse-demo      print the six demo SQL queries"
@@ -45,6 +46,9 @@ cloud-check:
 
 cloud-deploy:
 	bash deploy/gcp/deploy.sh $(PROJECT)
+
+cloud-deploy-aws:
+	bash deploy/aws/deploy.sh
 
 pipeline-synthetic:
 	$(PYTHON) scripts/run_pipeline.py --synthetic --n-synthetic $(N_SYNTHETIC) --seed $(SEED) \
