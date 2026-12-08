@@ -123,7 +123,7 @@ class DraftTest(TempTree):
         body = text_of(self.out)
         self.assertIn("DRAFT, NOT FOR SUBMISSION", body)
         self.assertIn(f"{len(problems)} open items", body)
-        self.assertIn("Owner Singh, Linear 298-97", body)
+        self.assertIn("Owner Waghmare, Singh, Linear 298-97", body)
 
     def test_a_missing_section_keeps_its_heading_so_the_order_is_visible(self):
         self.write_complete()

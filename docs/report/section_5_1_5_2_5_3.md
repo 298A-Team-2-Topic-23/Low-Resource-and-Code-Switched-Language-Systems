@@ -1,10 +1,6 @@
 # 5. Prototype and System Implementation
 
-Linear **298-97**. **Author:** Waghmare, Sarvesh — drafted 7 December from committed artifacts
-and from a live run of the prototype on that date. **Owner:** Singh, Prakhar Kumar, whose issue
-this is and who built the platform diagrams and the rehearsal evidence it cites. The deployment
-position in §5.2 is a statement of fact about the repository, not a judgement, and is his to
-confirm.
+Linear **298-97**. **Written by** Waghmare, Sarvesh, drafted 7 December from committed artifacts and a live run of the prototype; **reviewed and confirmed by** Singh, Prakhar Kumar, the issue's owner, who built the platform diagrams and the rehearsal evidence it cites. Singh confirms the deployment position in §5.2: there is no cloud deployment.
 
 298A is not a planning semester. Everything below describes software that runs today; every
 timing and every model output in §5.3 was measured on 7 December 2026 on an Apple M4 laptop and
@@ -52,7 +48,7 @@ localhost.** There is no URL for a reader to visit.
 This is stated plainly because the alternative is implying a deployment that does not exist.
 Linear **298-56**, "deploy a thin-slice prototype to the cloud", is **marked Done but is not
 done**: `serve_demo.py` prints *"Not cloud-deployed; 298-56 remains open"* on every startup, and
-the served page repeats it. It should be reopened; §7 carries it as an open item and
+the served page repeats it. It has been reopened and moved to 298B, and Appendix A records it as unfinished work;
 `reports/audit/board_reconciliation_2026-12-07.md` records the same class of defect across five
 other issues.
 
