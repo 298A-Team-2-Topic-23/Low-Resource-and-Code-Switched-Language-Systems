@@ -13,13 +13,15 @@ STATS ?= reports/data_statistics.json
 DEMO_OUT ?= out/demo
 DEMO_STATS = $(DEMO_OUT)/reports/data_statistics.json
 
-.PHONY: pipeline pipeline-offline pipeline-leak-demo pipeline-synthetic warehouse warehouse-demo monitor demo-298-70 test-warehouse help
+.PHONY: cloud-check cloud-deploy pipeline pipeline-offline pipeline-leak-demo pipeline-synthetic warehouse warehouse-demo monitor demo-298-70 test-warehouse help
 
 help:
 	@echo "Targets:"
 	@echo "  pipeline            the whole pipeline, source to warehouse, on real HinGE (8 stages)"
 	@echo "  pipeline-offline    the same chain on a synthetic corpus, no network"
 	@echo "  pipeline-leak-demo  plant a leak and watch the gate stop the pipeline"
+	@echo "  cloud-check         run the Google Cloud ETL job locally; writes what it would publish"
+	@echo "  cloud-deploy        deploy it to Google Cloud (Cloud Shell): make cloud-deploy PROJECT=id"
 	@echo "  pipeline-synthetic  run the four-stage pipeline offline"
 	@echo "  warehouse           load pipeline outputs into SQLite"
 	@echo "  warehouse-demo      print the six demo SQL queries"
@@ -36,6 +38,13 @@ pipeline-offline:
 
 pipeline-leak-demo:
 	-$(PYTHON) scripts/pipeline.py --inject-leak 3 --seed $(SEED)
+
+# cloud/etl_job.py and deploy/gcp/: the pipeline as a scheduled Google Cloud job.
+cloud-check:
+	$(PYTHON) cloud/etl_job.py --sink local:out/cloud_sink
+
+cloud-deploy:
+	bash deploy/gcp/deploy.sh $(PROJECT)
 
 pipeline-synthetic:
 	$(PYTHON) scripts/run_pipeline.py --synthetic --n-synthetic $(N_SYNTHETIC) --seed $(SEED) \

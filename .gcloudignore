@@ -1,0 +1,21 @@
+# Cloud Build uploads the same files the container build uses.
+# The container needs the code and the committed manifests, not data or outputs.
+.git
+.github
+.venv
+**/__pycache__
+out/
+runs/
+results/
+notebooks/
+docs/
+human_eval/
+data/raw/*
+!data/raw/MANIFEST.json
+data/processed/*
+!data/processed/manifests
+data/sft/
+data/warehouse/
+reports/figures/
+reports/workbook2/
+*.ipynb

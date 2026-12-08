@@ -324,8 +324,14 @@ def _has(module):
 
 
 def _git_commit():
-    r = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=REPO_ROOT,
-                       capture_output=True, text=True)
+    # A deployed container has no .git and often no git: the deploy sets GIT_COMMIT.
+    if os.environ.get("GIT_COMMIT"):
+        return os.environ["GIT_COMMIT"]
+    try:
+        r = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=REPO_ROOT,
+                           capture_output=True, text=True)
+    except OSError:
+        return None
     return r.stdout.strip() or None
 
 
