@@ -9,8 +9,9 @@ cloud**, with nobody starting it:
 - it loads the result into a cloud data warehouse;
 - it records every run, so its health can be monitored.
 
-The deployed version is **AWS**. A Google Cloud version of the same job is also in the
-repository (see the end of this page). Both run the same code, `cloud/etl_job.py`.
+The deployed version is **AWS**: it has been running since 8 December 2026 (see *Deployed*,
+below). A Google Cloud version of the same job is also in the repository (see the end of this
+page). Both run the same code, `cloud/etl_job.py`.
 
 ```mermaid
 flowchart LR
@@ -40,13 +41,51 @@ flowchart LR
 - the warehouse tables keep the **last good run's** data;
 - the invocation shows as an error.
 
+## Deployed: AWS, us-east-1, 8 December 2026
+
+`deploy/aws/deploy.sh` was run from AWS CloudShell in **US East (N. Virginia), us-east-1**, at
+commit `86e1950`. Every resource was created by the script:
+
+| Resource | Name |
+|---|---|
+| S3 bucket | `lrcs-etl-ACCOUNT-us-east-1` (private) |
+| IAM role | `lrcs-etl-lambda` |
+| Lambda function | `lrcs-etl` (Python 3.12, 2 GB, 15 min timeout) |
+| EventBridge rule | `lrcs-etl-nightly`, `cron(17 6 * * ? *)`: every day at 06:17 UTC |
+| Athena | database `lrcs`: 10 tables and 6 views |
+
+**The first runs in the cloud**, as `v_run_history` in Athena returned them:
+
+| Run | Passed | Failed stage | Seconds | Records kept | Train | Dev | Test |
+|---|---|---|---|---|---|---|---|
+| `20261208T083857Z_hf` | true | — | 14.61 | 4,674 | 3,738 | 468 | 468 |
+| `20261208T083546Z_hf` | true | — | 13.91 | 4,674 | 3,738 | 468 | 468 |
+
+Both runs fetched HinGE inside Lambda and passed every stage. Each one:
+- published 18 files to S3;
+- replaced the 8 warehouse tables, with `raw_records` holding 4,799 rows;
+- appended its row to `etl_runs` and 8 rows to `etl_stage_runs`.
+
+The counts and splits are the same as the local pipeline and the committed manifest.
+
+**What the first deployment found, and how each was fixed:**
+
+| Problem | Fix |
+|---|---|
+| Athena rejected the `v_run_history` view: *"Unsupported Hive type: timestamp(3) with time zone"*. The Glue catalog has no time-zone timestamp | The run times are UTC, so the view casts them to `timestamp` (`6034641`) |
+| The closing run-history printout failed: *"Row should have 8 elements, instead it has 7"*. The CLI's table output rejects a null cell, and a passing run has no `failed_stage` | The query returns every cell as text, with `-` for empty (`86e1950`) |
+| A first, partial deploy landed in us-west-2, because CloudShell follows the console's region | Removed with `AWS_REGION=us-west-2 bash deploy/aws/teardown.sh`, which keeps the shared IAM role while the function exists in another region |
+
+The pipeline itself needed no change: it ran in Lambda on the first attempt.
+
 ## Deploying it: one time, about 10 minutes
 
 You need an AWS account (the free plan is fine). You create nothing by hand: the script
 creates the bucket, the role, the function, the schedule and the Athena tables.
 
-1. **Pick the region.** In the console's top bar, choose **US West (Oregon) us-west-2**. Any
-   region works; the deployment goes wherever this is set.
+1. **Pick the region.** In the console's top bar, choose the region to deploy to. The project's
+   deployment is in **US East (N. Virginia), us-east-1**. Any region works, and the deployment
+   goes wherever this is set, so open the demo pages in the same region.
 2. **Open CloudShell**, the `>_` icon in the top bar. It's a terminal that's already signed
    in as you.
 3. **Paste these lines:**
@@ -123,7 +162,8 @@ None of this needs an AWS account to check:
 | Tests | `tests/test_cloud_etl.py`: publish, failed-run handling, the S3 layout for Athena, the packaged Lambda from a read-only copy, the Athena statements, plus the Google Cloud sink |
 
 Not checkable without an account: the deployment itself. `deploy.sh` ends by running the
-function and querying Athena, so its last step is that check.
+function and querying Athena, so its last step is that check. It passed on 8 December 2026
+(see *Deployed*, above).
 
 ## Files
 
