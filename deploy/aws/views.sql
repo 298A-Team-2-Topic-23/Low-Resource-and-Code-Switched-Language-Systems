@@ -4,8 +4,11 @@
 
 -- Every run, newest first: did it pass, where did it stop, how long, how much data.
 CREATE OR REPLACE VIEW DATABASE.v_run_history AS
-SELECT run_id, from_iso8601_timestamp(started_at) AS started_at,
-       from_iso8601_timestamp(finished_at) AS finished_at, mode, passed, failed_stage,
+SELECT run_id,
+       -- Athena views cannot hold "timestamp with time zone" columns; the run times
+       -- are UTC, so cast to a plain timestamp.
+       CAST(from_iso8601_timestamp(started_at) AS timestamp) AS started_at,
+       CAST(from_iso8601_timestamp(finished_at) AS timestamp) AS finished_at, mode, passed, failed_stage,
        total_seconds, records_ingested, records_kept, train, dev, test,
        leakage_gate_passed, git_commit, gcs_prefix AS s3_prefix
 FROM DATABASE.etl_runs
