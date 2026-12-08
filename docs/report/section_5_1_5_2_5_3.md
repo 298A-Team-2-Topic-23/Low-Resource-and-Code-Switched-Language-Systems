@@ -1,8 +1,6 @@
 # 5. Prototype and System Implementation
 
-Linear **298-97**. **Written by** Waghmare, Sarvesh — drafted 7 December from committed artifacts
-and from a live run of the prototype on that date — and **reviewed and confirmed by** and from a live run of the prototype on that date — and **reviewed and confirmed bearsal evidence it
-cites. Singh confirms the deployment position in §5.2: there is no cloud deployment.
+Linear **298-97**. **Written by** Waghmare, Sarvesh, drafted 7 December from committed artifacts and a live run of the prototype; **reviewed and confirmed by** Singh, Prakhar Kumar, the issue's owner, who built the platform diagrams and the rehearsal evidence it cites. Singh confirms the deployment position in §5.2: there is no cloud deployment.
 
 298A is not a planning semester. Everything below describes software that runs today; every
 timing and every model output in §5.3 was measured on 7 December 2026 on an Apple M4 laptop and
