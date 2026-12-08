@@ -74,7 +74,7 @@ The counts and splits are the same as the local pipeline and the committed manif
 |---|---|
 | Athena rejected the `v_run_history` view: *"Unsupported Hive type: timestamp(3) with time zone"*. The Glue catalog has no time-zone timestamp | The run times are UTC, so the view casts them to `timestamp` (`6034641`) |
 | The closing run-history printout failed: *"Row should have 8 elements, instead it has 7"*. The CLI's table output rejects a null cell, and a passing run has no `failed_stage` | The query returns every cell as text, with `-` for empty (`86e1950`) |
-| A first, partial deploy landed in us-west-2, because CloudShell follows the console's region | Removed with `AWS_REGION=us-west-2 bash deploy/aws/teardown.sh`, which keeps the shared IAM role while the function exists in another region |
+| A first, partial deploy landed in us-west-2, because CloudShell follows the console's region | The us-east-1 deployment is the one kept. The us-west-2 copy is removed with `AWS_REGION=us-west-2 bash deploy/aws/teardown.sh`, which keeps the shared IAM role while the function exists in another region |
 
 The pipeline itself needed no change: it ran in Lambda on the first attempt.
 
