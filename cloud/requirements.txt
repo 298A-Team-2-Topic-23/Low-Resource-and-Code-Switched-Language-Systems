@@ -1,0 +1,5 @@
+# The cloud ETL job (cloud/etl_job.py) in its container. The pipeline itself is
+# standard library only; these add Cloud Storage and BigQuery, and figures.
+google-cloud-storage==3.17.3
+google-cloud-bigquery==3.47.1
+matplotlib==3.9.4
