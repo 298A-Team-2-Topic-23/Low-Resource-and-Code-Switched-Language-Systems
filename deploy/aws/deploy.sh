@@ -153,7 +153,15 @@ athena() {   # run one statement and wait for it; prints the query id
   done
 }
 for f in "$BUILD"/athena/*.sql; do athena "$(cat "$f")" >/dev/null; done
-QID="$(athena "SELECT run_id, passed, failed_stage, total_seconds, records_kept, train, dev, test
+# Every cell as text, '-' for empty: the CLI's table output rejects a row with a null cell
+# (a passing run has no failed_stage).
+QID="$(athena "SELECT run_id, CAST(passed AS varchar) AS passed,
+                      COALESCE(failed_stage, '-') AS failed_stage,
+                      COALESCE(CAST(total_seconds AS varchar), '-') AS seconds,
+                      COALESCE(CAST(records_kept AS varchar), '-') AS kept,
+                      COALESCE(CAST(train AS varchar), '-') AS train,
+                      COALESCE(CAST(dev AS varchar), '-') AS dev,
+                      COALESCE(CAST(test AS varchar), '-') AS test
                FROM ${DATABASE}.v_run_history LIMIT 5")"
 aws athena get-query-results --query-execution-id "$QID" --output table \
   --query 'ResultSet.Rows[*].Data[*].VarCharValue'
